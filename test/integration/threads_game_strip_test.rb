@@ -32,8 +32,11 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?][data-game-status=upcoming].bg-white span", game_path(upcoming), text: "1 comment"
     assert_select "a[href=?][data-game-status=upcoming] span", game_path(unscheduled), text: "0 comments"
     [completed, status_completed].each do |game|
-      assert_select "a[href=?][data-game-status=final].opacity-60 span.font-bold.text-neutral-600",
-        game_path(game), text: game == completed ? "3 comments" : "0 comments"
+      assert_select "a[href=?][data-game-status=final].border-neutral-300.bg-white:not(.opacity-60)",
+        game_path(game) do
+        assert_select "h3.text-pine-950", text: game.notes
+        assert_select "span.font-bold.text-neutral-600", text: game == completed ? "3 comments" : "0 comments"
+      end
     end
   end
 
