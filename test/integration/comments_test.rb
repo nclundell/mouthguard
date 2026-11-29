@@ -189,7 +189,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_equal "General post", Comment.last.body.to_plain_text
     follow_redirect!
     assert_select "ol#comments_list li#comment_#{Comment.last.id}", count: 1
-    assert_select "#comments > .comments-header > p[role='status'][class~='text-pine-800'][class~='dark:text-pine-200']", text: "Comment posted.", count: 1
+    assert_select "#comments > .comments-header > p[role='status']", count: 0
   end
 
   test "posting game comments uses the nested game and signed-in user" do
@@ -477,7 +477,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_select "li#comment_#{Comment.last.id} button.comment-image-reveal", count: 0
   end
 
-  test "blank posts show an error and create no comment" do
+  test "blank posts create no comment and do not render the flash alert in chat" do
     sign_in_as users(:one)
 
     assert_no_difference "Comment.count" do
@@ -485,11 +485,12 @@ class CommentsTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to threads_path
+    assert_equal "Body can't be blank", flash[:alert]
     follow_redirect!
-    assert_select "section[data-comments] [role=alert]", text: /Body can't be blank/
+    assert_select "#comments > .comments-header > p[role='alert']", count: 0
   end
 
-  test "blank game posts return to the game with a visible error" do
+  test "blank game posts redirect without rendering the flash alert in chat" do
     game = Game.create!(cfbd_id: 95_008)
     sign_in_as users(:one)
 
@@ -498,9 +499,9 @@ class CommentsTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to game_path(game)
+    assert_equal "Body can't be blank", flash[:alert]
     follow_redirect!
-    assert_select "section[data-comments] [role=alert]", text: /Body can't be blank/
-    assert_select "#comments > .comments-header > p[role='alert'][class~='text-red-700'][class~='dark:text-red-200']", text: /Body can't be blank/, count: 1
+    assert_select "#comments > .comments-header > p[role='alert']", count: 0
   end
 
   test "invalid Turbo rich text post replaces the game comments and retains its editor" do
@@ -516,7 +517,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_match(/<turbo-stream action="replace" target="comments">/, response.body)
     assert_select "turbo-stream template section#comments[data-comments]" do
       assert_select "[data-comment-id=?]", existing.id.to_s
-      assert_select "[role=alert]", text: /Body can't be blank/
+      assert_select "#comment-errors[role=alert]", text: /Body can't be blank/
       assert_select "lexxy-editor[name='comment[body]'][aria-invalid=true][aria-describedby=comment-errors]", count: 1
     end
   end

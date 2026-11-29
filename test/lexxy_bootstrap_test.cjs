@@ -11,6 +11,7 @@ test("Lexxy extension configuration is the first application dependency", () => 
   assert.match(application, /^import "lexxy_bootstrap"/)
   assert.match(bootstrap, /import \* as Lexxy from "lexxy"/)
   assert.match(bootstrap, /import CommentImagePreviewExtension from "comment_image_preview"/)
-  assert.match(bootstrap, /Lexxy\.configure\(\{ global: \{ extensions: \[CommentImagePreviewExtension\] \} \}\)/)
+  assert.match(bootstrap, /import CommentMentionsExtension from "comment_mentions"/)
+  assert.match(bootstrap, /Lexxy\.configure\(\{ global: \{ extensions: \[CommentImagePreviewExtension, CommentMentionsExtension\] \} \}\)/)
   assert.match(importmap, /pin "lexxy_bootstrap"/)
 })

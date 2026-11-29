@@ -1,0 +1,47 @@
+<% unread_count = Current.user.comment_mentions.unread.count %>
+<% notifications = Current.user.comment_mentions.active.includes(comment: :user).order(id: :desc).limit(5) %>
+<details data-close-on-outside data-notifications-menu data-unread-count="<%= unread_count %>" class="sm:relative">
+  <summary aria-label="<%= unread_count.positive? ? "Notifications, #{unread_count} unread" : "Notifications" %>" class="relative flex size-11 cursor-pointer list-none items-center justify-center rounded-md text-neutral-100 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500 [&::-webkit-details-marker]:hidden">
+    <%= icon "bell", variant: "outline", class: "size-6 text-pine-400", "aria-hidden": true %>
+    <% if unread_count.positive? %>
+      <span data-notifications-badge aria-hidden="true" class="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-pine-700 px-1 text-xs font-bold text-white dark:bg-pine-400 dark:text-pine-950"><%= unread_count > 99 ? "99+" : unread_count %></span>
+    <% end %>
+  </summary>
+  <div class="absolute inset-x-0 top-full z-20 w-full bg-black text-neutral-100 shadow-lg sm:inset-x-auto sm:right-0 sm:mt-2 sm:w-80 sm:max-w-[calc(100vw-2.5rem)] sm:rounded-md sm:border sm:border-pine-600">
+    <div class="mx-auto max-w-6xl px-5 py-3 sm:px-3">
+      <h2 class="px-3 text-sm font-semibold">Notifications</h2>
+      <% if notifications.empty? %>
+        <p class="px-3 py-4 text-sm text-neutral-300">No notifications yet.</p>
+      <% else %>
+        <ol class="mt-2 max-h-80 overflow-y-auto">
+          <% notifications.each do |notification| %>
+            <% comment = notification.comment %>
+            <li id="bell_<%= dom_id(notification) %>" data-notification-comment-id="<%= comment.id %>" class="flex items-stretch rounded-md border-t border-neutral-700 text-sm hover:bg-neutral-800 focus-within:bg-neutral-800">
+              <% if comment.season == Current.season %>
+                <%= link_to open_notification_path(notification), class: "block min-w-0 flex-1 rounded-md px-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pine-500" do %>
+                  <p><%= comment.user.name %> mentioned you in <%= comment.game_id ? "a game discussion" : "Threads" %>.
+                    <% unless notification.read_at? %><span data-notification-unread class="text-amber-400">Unread</span><% end %>
+                  </p>
+                  <time datetime="<%= comment.created_at.iso8601 %>" class="text-xs text-neutral-300"><%= time_ago_in_words(comment.created_at) %> ago</time>
+                <% end %>
+              <% else %>
+                <div class="min-w-0 flex-1 px-3 py-3">
+                  <p><%= comment.user.name %> mentioned you in <%= comment.game_id ? "a game discussion" : "Threads" %>.
+                    <% unless notification.read_at? %><span data-notification-unread class="text-amber-400">Unread</span><% end %>
+                  </p>
+                  <time datetime="<%= comment.created_at.iso8601 %>" class="text-xs text-neutral-300"><%= time_ago_in_words(comment.created_at) %> ago</time>
+                  <span class="block text-xs text-neutral-300">Archived season — comment unavailable</span>
+                </div>
+              <% end %>
+              <%= button_to dismiss_notification_path(notification), method: :patch, form_class: "flex items-center pr-2", class: "flex size-11 items-center justify-center rounded-md text-neutral-300 hover:text-white focus-visible:outline-2 focus-visible:outline-pine-500", title: "Dismiss notification from #{comment.user.name}", "aria-label": "Dismiss notification from #{comment.user.name}" do %>
+                <%= icon "x", class: "size-4", "aria-hidden": true %>
+              <% end %>
+            </li>
+          <% end %>
+        </ol>
+        <%= button_to "Dismiss all", dismiss_all_notifications_path, method: :patch, class: "mt-2 flex min-h-11 items-center rounded-md px-3 font-medium text-neutral-300 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500" %>
+      <% end %>
+      <%= link_to "View all", notifications_path, class: "mt-2 flex min-h-11 items-center rounded-md px-3 font-medium text-pine-400 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500" %>
+    </div>
+  </div>
+</details>

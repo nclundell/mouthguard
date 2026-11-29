@@ -13,6 +13,18 @@ Rails.application.routes.draw do
   get "my_picks", to: "my_picks#index"
   patch "my_picks/:id", to: "my_picks#update", as: :my_pick
   resources :comments, only: [ :create ]
+  resources :comment_mentions, only: [] do
+    collection { get :unread }
+    member { patch :read }
+  end
+  resources :mention_users, only: [ :index ]
+  resources :notifications, only: [ :index ] do
+    collection { patch :dismiss_all }
+    member do
+      get :open
+      patch :dismiss
+    end
+  end
   resources :games, only: [ :index, :show ] do
     resources :comments, only: [ :create ]
   end

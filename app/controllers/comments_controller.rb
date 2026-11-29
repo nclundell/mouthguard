@@ -5,11 +5,16 @@ class CommentsController < ApplicationController
     game = Game.find(params[:game_id]) if params[:game_id]
     comment = Current.user.comments.build(comment_params)
     comment.game = game
+    submission = CommentMentionSubmission.new(comment,
+      user_ids: params.dig(:comment, :mention_user_ids),
+      occurrences: params.dig(:comment, :mention_occurrences))
+    submission.prepare
     destination = game ? game_path(game) : threads_path
 
     if comment.save
       redirect_to destination, notice: "Comment posted."
     else
+      submission.restore
       respond_to do |format|
         format.turbo_stream do
           load_comments(game ? game.comments.current : Comment.current.where(game_id: nil))

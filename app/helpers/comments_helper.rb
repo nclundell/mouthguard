@@ -6,6 +6,14 @@ module CommentsHelper
   def comment_body_with_images(comment)
     # Action Text renders and sanitizes the body before we add checked image URLs.
     fragment = Nokogiri::HTML.fragment(comment.body.to_s)
+    mentioned_users = comment.comment_mentions.filter_map(&:user).index_by { |user| user.id.to_s }
+    fragment.css("span[data-comment-mention-id]").each do |span|
+      user = mentioned_users[span["data-comment-mention-id"]]
+      span.remove_attribute("data-comment-mention-id")
+      next unless user && span.text == "@#{user.mention_handle}" && span.element_children.empty?
+
+      span.content = user.name
+    end
     fragment.css("a[href]").each do |link|
       url = link["href"]
       uri = image_uri(url)

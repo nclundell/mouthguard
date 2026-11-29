@@ -20,4 +20,27 @@ class NavbarBrandTest < ActionDispatch::IntegrationTest
       end
     end
   end
+
+  test "authenticated bell sits between theme switch and menu with mobile and desktop dropdown styles" do
+    sign_in_as users(:one)
+    get root_path
+
+    assert_response :success
+    assert_select "header > div > div:last-child > button[data-theme-toggle] + details[data-close-on-outside] > summary[aria-label='Notifications'] svg", count: 1
+    assert_select "header > div > div:last-child > details[data-close-on-outside] + div" do |menu|
+      assert_equal 1, menu.size
+    end
+    assert_select "header summary[aria-label='Notifications'] + div[class*='inset-x-0'][class*='w-full'][class*='sm:w-80']", count: 1
+    assert_select "header nav[aria-label='Main navigation'] a", text: "Notifications", count: 0
+    assert_select "header nav[aria-label='Mobile navigation'] a", text: "Notifications", count: 0
+    assert_select "header a[href=?]", notifications_path, text: "View all", count: 1
+  end
+
+  test "signed out navigation has no bell or notification menu" do
+    get new_session_path
+
+    assert_response :success
+    assert_select "header summary[aria-label='Notifications']", count: 0
+    assert_select "header a[href=?]", notifications_path, count: 0
+  end
 end

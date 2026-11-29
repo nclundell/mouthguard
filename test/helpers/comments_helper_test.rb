@@ -62,10 +62,42 @@ class CommentsHelperTest < ActionView::TestCase
     assert_equal "See  now.", fragment.at_css("p").text
   end
 
+  test "marked selections render escaped names while unselected handles remain literal" do
+    target = users(:two)
+    target.update!(display_name: "<img src=x onerror=alert(1)>")
+    fragment = render_body("<p>@two <span data-comment-mention-id='#{target.id}'>@two</span></p>", mentioned: target)
+
+    assert_equal "@two #{target.name}", fragment.text.strip
+    assert_empty fragment.css("img, [data-comment-mention-id]")
+  end
+
+  test "selected duplicate handle displays only its selected user's exact name" do
+    selected = users(:two)
+    selected.update!(display_name: "Second & <Two>")
+    fragment = render_body("<p>@two <span data-comment-mention-id='#{selected.id}'>@two</span></p>", mentioned: selected)
+
+    assert_equal "@two Second & <Two>", fragment.text.strip
+    assert_equal "Second & <Two>", fragment.at_css("span").text
+    assert_empty fragment.css("a, [data-comment-mention-id], script")
+    assert_includes fragment.to_html, "Second &amp; &lt;Two&gt;"
+  end
+
+  test "markers without a matching selected user and raw handle cannot impersonate mentions" do
+    target = users(:two)
+    fragment = render_body("<p><span data-comment-mention-id='#{target.id}'>@two</span> " \
+      "<span data-comment-mention-id='#{target.id}'>@wrong</span></p>")
+    assert_equal "@two @wrong", fragment.text.strip
+    assert_empty fragment.css("img")
+
+    fragment = render_body("<p><span data-comment-mention-id='#{target.id}'>@wrong</span></p>", mentioned: target)
+    assert_equal "@wrong", fragment.text.strip
+  end
+
   private
 
-  def render_body(body)
+  def render_body(body, mentioned: nil)
     comment = Comment.new(user: users(:one), body: body)
+    comment.comment_mentions.build(user: mentioned) if mentioned
     Nokogiri::HTML.fragment(comment_body_with_images(comment))
   end
 end

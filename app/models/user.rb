@@ -3,6 +3,7 @@ class User < ApplicationRecord
   has_many :sessions, dependent: :destroy
   has_many :picks, dependent: :destroy
   has_many :comments, dependent: :destroy
+  has_many :comment_mentions, dependent: :destroy
   has_one_attached :avatar
 
   normalizes :email_address, with: ->(e) { e.strip.downcase }
@@ -13,6 +14,14 @@ class User < ApplicationRecord
     return display_name unless display_name.blank?
 
     [ first_name, last_name ].join(' ') || email_address
+  end
+
+  def mention_handle
+    email_address.split("@", 2).first
+  end
+
+  def mention_name
+    display_name.presence || [ first_name, last_name ].compact.join(" ").presence || mention_handle
   end
 
   def full_picks

@@ -44,7 +44,7 @@ class GamesController < ApplicationController
     scope = @game.comments.current
     anchor = scope.find_by(id: params[:older_before])
     if anchor
-      entries = scope.includes(:user, :rich_text_body)
+      entries = scope.includes(:user, :rich_text_body, :comment_mentions)
         .where("comments.created_at < :time OR (comments.created_at = :time AND comments.id < :id)",
           time: anchor.created_at, id: anchor.id)
         .order(created_at: :desc, id: :desc).limit(26).to_a

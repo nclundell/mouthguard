@@ -1,0 +1,39 @@
+<section class="mx-auto max-w-3xl" aria-labelledby="notifications-heading">
+  <h1 id="notifications-heading" class="text-2xl font-bold">Notifications</h1>
+  <% if flash[:notice] %>
+    <p role="status" class="mt-4"><%= flash[:notice] %></p>
+  <% end %>
+
+  <% if @notifications.empty? %>
+    <p class="mt-6 text-neutral-600 dark:text-neutral-300">No notifications yet.</p>
+  <% else %>
+    <%= button_to "Dismiss all", dismiss_all_notifications_path, method: :patch, class: "mt-4 rounded-md border border-pine-700 px-4 py-2 font-medium dark:border-pine-400" %>
+    <ol class="mt-6 space-y-3">
+      <% @notifications.each do |notification| %>
+        <% comment = notification.comment %>
+        <li id="<%= dom_id(notification) %>" class="rounded-xl border border-pine-600/30 bg-white p-4 dark:bg-neutral-800">
+          <p class="font-medium">
+            <%= comment.user.name %> mentioned you in <%= comment.game_id ? "a game discussion" : "Threads" %>.
+            <% unless notification.read_at? %><span class="text-pine-800 dark:text-pine-400">Unread</span><% end %>
+          </p>
+          <time datetime="<%= comment.created_at.iso8601 %>" class="text-sm text-neutral-600 dark:text-neutral-300"><%= time_ago_in_words(comment.created_at) %> ago</time>
+          <div class="mt-3 flex flex-wrap gap-3">
+            <% if comment.season == Current.season %>
+              <%= button_to "View mention", open_notification_path(notification), method: :get, class: "rounded-md bg-pine-900 px-4 py-2 font-medium text-white hover:bg-pine-800" %>
+            <% else %>
+              <span class="text-sm text-neutral-600 dark:text-neutral-300">Archived season — comment unavailable</span>
+            <% end %>
+            <%= button_to "Dismiss", dismiss_notification_path(notification), method: :patch, class: "rounded-md border border-pine-700 px-4 py-2 font-medium dark:border-pine-400" %>
+          </div>
+        </li>
+      <% end %>
+    </ol>
+    <% if @total_pages > 1 %>
+      <nav aria-label="Notification pages" class="mt-6 flex items-center gap-4">
+        <% if @page > 1 %><%= link_to "Previous", notifications_path(page: @page - 1) %><% end %>
+        <span>Page <%= @page %> of <%= @total_pages %></span>
+        <% if @page < @total_pages %><%= link_to "Next", notifications_path(page: @page + 1) %><% end %>
+      </nav>
+    <% end %>
+  <% end %>
+</section>

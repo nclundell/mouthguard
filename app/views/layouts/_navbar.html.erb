@@ -22,6 +22,7 @@
 
     <div class="flex items-center gap-2">
       <%= render "layouts/theme_controls" %>
+      <%= render "layouts/notifications_menu" if authenticated? %>
       <%= render "layouts/menu" %>
     </div>
   </div>

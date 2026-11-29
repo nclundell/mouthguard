@@ -1,6 +1,9 @@
 class Comment < ApplicationRecord
+  attr_accessor :mention_recovery
   belongs_to :user
   belongs_to :game, optional: true
+  has_many :comment_mentions, dependent: :destroy
+  has_many :mentioned_users, through: :comment_mentions, source: :user
   has_rich_text :body
 
   before_create :set_season
@@ -57,7 +60,7 @@ class Comment < ApplicationRecord
   def broadcast_comment
     stream = game_id ? "game_comments_#{game_id}" : "threads_comments"
     scope = game_id ? Comment.current.where(game_id: game_id) : Comment.current.where(game_id: nil)
-    entries = scope.includes(:user, :rich_text_body).order(created_at: :desc, id: :desc).limit(26).to_a
+    entries = scope.includes(:user, :rich_text_body, :comment_mentions).order(created_at: :desc, id: :desc).limit(26).to_a
     broadcast_replace_to stream, target: "comments_feed", partial: "shared/comments_feed",
       locals: { comments: entries.first(25).reverse, chat: true, game_chat: game_id.present?, page: 1, has_older_comments: entries.size > 25,
                 page_path: game_id ? Rails.application.routes.url_helpers.game_path(game_id) : Rails.application.routes.url_helpers.threads_path }
