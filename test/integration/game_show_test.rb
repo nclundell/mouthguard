@@ -163,7 +163,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "main h1", text: "Championship Bowl", count: 1
     assert_select "main h1", count: 1
     assert_equal 1, css_select("main").text.scan("Championship Bowl").length
-    assert_select "#game_hero_#{game.id} [data-matchup-header][class~='py-4'][class~='sm:py-8']"
+    assert_select "#game_hero_#{game.id} [data-matchup-header][class~='py-4'][class~='sm:py-8'][class~='dark:border-pine-600'][class~='dark:bg-pine-800']"
     assert_select "#game_hero_#{game.id} [data-matchup-content] > div[class~='py-5'][class~='sm:py-12']" do
       assert_select "> div[class~='gap-1'][class~='sm:gap-6']"
       assert_select "[data-team][class~='gap-2'][class~='sm:gap-3']", count: 2

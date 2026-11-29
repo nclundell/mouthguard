@@ -52,6 +52,25 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_select "section[data-comments]", text: /one@example.com|two@example.com/
   end
 
+  test "Threads and game comments share a full-width hero-style header" do
+    sign_in_as users(:one)
+    game = Game.create!(cfbd_id: 95_034)
+
+    [ threads_path, game_path(game) ].each do |path|
+      get path
+
+      assert_response :success
+      assert_select "section#comments > .comments-header" do |headers|
+        classes = headers.sole["class"].split
+        %w[-mx-5 -mt-5 rounded-t-2xl border-b border-pine-600/20 bg-pine-100/60 px-5 py-2 sm:py-4 dark:border-pine-600 dark:bg-pine-800].each do |name|
+          assert_includes classes, name
+        end
+      end
+      assert_select "section#comments > .comments-header + #comments_feed", count: 1
+      assert_select "#comments_feed > ol#comments_list.mt-5", count: 1
+    end
+  end
+
   test "Threads and game show use separate bounded mobile layouts" do
     sign_in_as users(:one)
 
@@ -170,6 +189,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_equal "General post", Comment.last.body.to_plain_text
     follow_redirect!
     assert_select "ol#comments_list li#comment_#{Comment.last.id}", count: 1
+    assert_select "#comments > .comments-header > p[role='status'][class~='text-pine-800'][class~='dark:text-pine-200']", text: "Comment posted.", count: 1
   end
 
   test "posting game comments uses the nested game and signed-in user" do
@@ -480,6 +500,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_redirected_to game_path(game)
     follow_redirect!
     assert_select "section[data-comments] [role=alert]", text: /Body can't be blank/
+    assert_select "#comments > .comments-header > p[role='alert'][class~='text-red-700'][class~='dark:text-red-200']", text: /Body can't be blank/, count: 1
   end
 
   test "invalid Turbo rich text post replaces the game comments and retains its editor" do

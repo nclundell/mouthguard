@@ -119,7 +119,7 @@ class CommentsStylesTest < ActiveSupport::TestCase
     assert_no_match(/min-height: min-content;/, threads + game)
     assert_no_match(/contain:\s*size/, feed)
     comments = Rails.root.join("app/views/shared/_comments.html.erb").read
-    assert_match(/<div class="comments-header">.*id="comments-heading"[^>]*>Trash Talk<\/(?:h1|div)>.*<\/div>\s*<%= render "shared\/comments_feed"[^%]*%>\s*<%= form_with[^%]*threads-composer/m, comments)
+    assert_match(/<div class="comments-header[^"]*">.*id="comments-heading"[^>]*>Trash Talk<\/(?:h1|div)>.*<\/div>\s*<%= render "shared\/comments_feed"[^%]*%>\s*<%= form_with[^%]*threads-composer/m, comments)
     assert_no_match(/(?<!max-)height:\s*(?:70dvh|24rem);|min-height:\s*24rem;/, threads + game)
   end
 
