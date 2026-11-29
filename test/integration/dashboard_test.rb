@@ -36,11 +36,14 @@ class DashboardTest < ActionDispatch::IntegrationTest
       assert_select "#game_#{game.id}[data-scoreboard-status=?][data-scoreboard-kickoff=?]", status, game.start.iso8601
     end
     assert_select "[data-game-carousel-target=context][data-scoreboard-context]", text: /Live now/
-    assert_select "button[aria-label='Previous game'][data-action='game-carousel#previous']", 1
-    assert_select "button[aria-label='Next game'][data-action='game-carousel#next']", 1
-    assert_select "[data-game-carousel-control].absolute.top-1\\/2", count: 2
+    assert_select "button[aria-label='Previous game'][data-game-carousel-target='previous'][data-action='game-carousel#previous']", 1
+    assert_select "button[aria-label='Next game'][data-game-carousel-target='next'][data-action='game-carousel#next']", 1
+    assert_select "button[data-game-carousel-target='previous'].absolute.top-1\\/2, button[data-game-carousel-target='next'].absolute.top-1\\/2", count: 2
     assert_select "[aria-hidden=true].pointer-events-none.absolute", count: 2
-    assert_select "[data-game-carousel-target=track][tabindex=0][aria-label='Games scoreboard'].overflow-x-auto.py-1", 1
+    assert_select "[data-game-carousel-target=track][tabindex=0][aria-label='Games scoreboard'].overflow-x-auto.py-2", 1
+    assert_select "[data-game-carousel-target=track].snap-x", count: 0
+    assert_select "[data-game-carousel-target=track].snap-mandatory", count: 0
+    assert_select "[data-game-carousel-target=slide].snap-start", count: 0
     assert_select "a[href=?]", my_picks_path, text: /My Picks/
     assert_select "a[href=?]", games_path, text: /All games/
     assert_select "a[href=?]", leaders_path, text: /Leaders/
@@ -54,25 +57,36 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
     assert_select "div.relative.mt-5.overflow-x-clip > [data-game-carousel-target=track].flex.overflow-x-auto", count: 1
     assert_select "[data-game-carousel-target=track] > [data-game-carousel-target=slide]", count: 2
-    assert_select "div.relative.mt-5 > button[data-game-carousel-control]", count: 2
+    assert_select "div.relative.mt-5 > button[data-game-carousel-target]", count: 2
   end
 
-  test "scoreboard focuses next upcoming when no games are live" do
-    future = dashboard_game("Next up", start: 1.day.from_now)
+  test "scoreboard focuses latest finished game when no games are live" do
+    dashboard_game("Next up", start: 1.day.from_now)
     dashboard_game("Later", start: 2.days.from_now)
     unknown = dashboard_game("TBD")
     finished = dashboard_game("Finished", start: 1.day.ago, status: "completed")
+    recent = dashboard_game("Recent finished", start: 1.hour.ago, completed: true)
     sign_in_as users(:one)
 
     get root_path
 
     assert_select "[data-game-carousel-target=slide] a" do |cards|
-      assert_equal [ "Finished", "Next up", "Later", "TBD" ], cards.map { |card| card.at_css("h3").text }
+      assert_equal [ "Finished", "Recent finished", "Next up", "Later", "TBD" ], cards.map { |card| card.at_css("h3").text }
     end
-    assert_select "[data-featured=true] > #game_#{future.id}", count: 1
+    assert_select "[data-featured=true] > #game_#{recent.id}", count: 1
     assert_select "#game_#{unknown.id}[data-scoreboard-status=upcoming]:not([data-scoreboard-kickoff])"
     assert_select "#game_#{finished.id}[data-scoreboard-status=final]"
-    assert_select "[data-scoreboard-context]", text: /Next up/
+    assert_select "[data-scoreboard-context]", text: /Latest results/
+  end
+
+  test "scoreboard leaves upcoming-only slate without a featured game" do
+    dashboard_game("Future", start: 1.day.from_now)
+    dashboard_game("TBD")
+
+    get root_path
+
+    assert_select "[data-game-carousel-target=slide]", count: 2
+    assert_select "[data-featured=true]", count: 0
   end
 
   test "scoreboard truncates long bowl names while retaining the full title" do

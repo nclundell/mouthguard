@@ -31,6 +31,7 @@ class GameTest < ActiveSupport::TestCase
     assert_equal "threads_game_#{game.id}", streams.first["target"]
     card = streams.first.at_css("template a#threads_game_#{game.id}")
     assert_equal "final", card["data-game-status"]
+    assert_equal game.start.iso8601, card["data-game-kickoff"]
     assert_equal "After", card.at_css("h3").text
     assert_equal "1 comment", card.at_css("span").text
   end

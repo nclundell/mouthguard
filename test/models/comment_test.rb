@@ -69,6 +69,7 @@ class CommentTest < ActiveSupport::TestCase
     assert_equal [ "threads_game_#{game.id}" ] * 2, streams.map { |stream| stream["target"] }
     assert_equal [ "1 comment", "2 comments" ], streams.map { |stream| stream.at_css("template a span").text }
     assert_equal [ "live", "live" ], streams.map { |stream| stream.at_css("template a")["data-game-status"] }
+    assert_equal [ game.start.iso8601 ] * 2, streams.map { |stream| stream.at_css("template a")["data-game-kickoff"] }
   end
 
   test "new general and game comments use the current season even when another season is supplied" do

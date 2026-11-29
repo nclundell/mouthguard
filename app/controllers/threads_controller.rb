@@ -12,6 +12,10 @@ class ThreadsController < ApplicationController
     @games = Game.current.includes(:home, :away).to_a.sort_by do |game|
       [ game.completed? || game.status == "completed" ? 1 : 0, game.start.nil? ? 1 : 0, game.start || 0, game.id ]
     end
+    now = Time.current
+    @featured_game = @games.find { |game| !game.completed? && game.status != "completed" && game.start && game.start <= now } ||
+                     @games.reverse.find { |game| game.start && (game.completed? || game.status == "completed") } ||
+                     @games.reverse.find { |game| game.completed? || game.status == "completed" }
     @game_comment_counts = Comment.current.where(game_id: @games.map(&:id)).group(:game_id).count
     load_comments(Comment.current.where(game_id: nil))
     @comment = Comment.new

@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["track", "slide", "context"]
+  static targets = ["track", "slide", "context", "previous", "next"]
 
   connect() {
     if (!this.hasTrackTarget) return
@@ -13,9 +13,9 @@ export default class extends Controller {
         if (this.element.isConnected) this.scrollToSlide(featured, "instant")
       })
     }
-    this.element.querySelectorAll("[data-game-carousel-control]").forEach((button) => {
+    for (const button of [this.previousTarget, this.nextTarget]) {
       button.classList.replace("hidden", "flex")
-    })
+    }
     this.observer = new MutationObserver((mutations) => {
       if (mutations.some(({ target }) => target !== this.trackTarget)) this.refresh()
     })
@@ -24,9 +24,8 @@ export default class extends Controller {
 
   disconnect() {
     this.observer?.disconnect()
-    this.element.querySelectorAll("[data-game-carousel-control]").forEach((button) => {
-      button.classList.replace("flex", "hidden")
-    })
+    if (this.hasPreviousTarget) this.previousTarget.classList.replace("flex", "hidden")
+    if (this.hasNextTarget) this.nextTarget.classList.replace("flex", "hidden")
   }
 
   refresh() {
@@ -68,16 +67,15 @@ export default class extends Controller {
 
     const status = (slide) => card(slide)?.dataset.scoreboardStatus
     const featured = sorted.find((slide) => status(slide) === "live") ||
-      sorted.find((slide) => status(slide) === "upcoming") ||
       [...sorted].reverse().find((slide) => status(slide) === "final" && kickoff(slide) !== null) ||
       [...sorted].reverse().find((slide) => status(slide) === "final")
     for (const slide of slides) {
       const isFeatured = slide === featured
       slide.dataset.featured = String(isFeatured)
     }
-    if (featured && this.hasContextTarget) {
-      this.contextTarget.textContent = status(featured) === "live" ? "Live now · following the first kickoff" :
-        status(featured) === "final" ? "Latest results" : "Next up · your bowl season at a glance"
+    if (this.hasContextTarget) {
+      this.contextTarget.textContent = featured && status(featured) === "live" ? "Live now · following the first kickoff" :
+        featured && status(featured) === "final" ? "Latest results" : "Next up · your bowl season at a glance"
     }
   }
 
@@ -90,15 +88,15 @@ export default class extends Controller {
   }
 
   move(direction) {
-    const slides = this.slideTargets
-    const left = this.trackTarget.getBoundingClientRect().left + parseFloat(getComputedStyle(this.trackTarget).paddingLeft)
-    const current = slides.reduce((closest, slide, index) =>
-      Math.abs(slide.getBoundingClientRect().left - left) <
-      Math.abs(slides[closest].getBoundingClientRect().left - left) ? index : closest, 0)
-    const target = slides[Math.max(0, Math.min(slides.length - 1, current + direction))]
-    if (!target) return
+    const track = this.trackTarget
+    const card = track.firstElementChild
+    if (!card) return
 
-    this.scrollToSlide(target, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth")
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0
+    track.scrollBy({
+      left: direction * (card.getBoundingClientRect().width + gap),
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    })
   }
 
   scrollToSlide(slide, behavior) {

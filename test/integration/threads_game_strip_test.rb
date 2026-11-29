@@ -53,6 +53,48 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "Threads marks the earliest live game without changing card order" do
+    later = create_game("Later live", start: 1.hour.ago)
+    earlier = create_game("Earlier live", start: 2.hours.ago)
+    upcoming = create_game("Upcoming", start: 1.day.from_now)
+    final = create_game("Final", start: 3.hours.ago, status: "completed")
+    sign_in_as users(:one)
+
+    get threads_path
+
+    assert_select "[aria-label='Season games'] > a" do |cards|
+      assert_equal [earlier, later, upcoming, final].map { |game| game_path(game) }, cards.map { |card| card["href"] }
+      assert_equal [game_path(earlier)], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
+    end
+  end
+
+  test "Threads marks the most recently started final when no games are live" do
+    upcoming = create_game("Upcoming", start: 1.day.from_now)
+    old = create_game("Old final", start: 3.days.ago, completed: true)
+    recent = create_game("Recent final", start: 1.day.ago, status: "completed")
+    create_game("Unscheduled final", completed: true)
+    sign_in_as users(:one)
+
+    get threads_path
+
+    assert_select "[aria-label='Season games'] > a" do |cards|
+      assert_equal game_path(upcoming), cards.first["href"]
+      assert_equal [game_path(recent)], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
+      assert_includes cards.map { |card| card["href"] }, game_path(old)
+    end
+  end
+
+  test "Threads leaves upcoming-only slate without an initial selection" do
+    create_game("Upcoming", start: 1.day.from_now)
+    create_game("TBD")
+    sign_in_as users(:one)
+
+    get threads_path
+
+    assert_select "[aria-label='Season games'] > a", count: 2
+    assert_select "[data-featured=true]", count: 0
+  end
+
   test "Threads subscribes to game updates separately from general comments" do
     game = create_game("Live bowl", start: 1.hour.ago)
     sign_in_as users(:one)

@@ -4,11 +4,27 @@ export default class extends Controller {
   static targets = ["track", "previous", "next"]
 
   connect() {
+    const featured = this.trackTarget.querySelector("[data-featured='true']")
+    if (featured) {
+      requestAnimationFrame(() => {
+        if (!this.element.isConnected) return
+
+        const track = this.trackTarget
+        const left = track.getBoundingClientRect().left + parseFloat(getComputedStyle(track).paddingLeft)
+        track.scrollTo({
+          left: track.scrollLeft + featured.getBoundingClientRect().left - left,
+          behavior: "instant"
+        })
+      })
+    }
     this.update = this.update.bind(this)
     this.trackTarget.addEventListener("scroll", this.update, { passive: true })
     this.resizeObserver = new ResizeObserver(this.update)
     this.resizeObserver.observe(this.trackTarget)
-    this.mutationObserver = new MutationObserver(this.update)
+    this.mutationObserver = new MutationObserver(() => {
+      this.refreshFeatured()
+      this.update()
+    })
     this.mutationObserver.observe(this.trackTarget, { childList: true })
     this.update()
   }
@@ -31,6 +47,18 @@ export default class extends Controller {
     }
     this.previousTarget.disabled = !overflowing || track.scrollLeft <= 1
     this.nextTarget.disabled = !overflowing || track.scrollLeft >= max - 1
+  }
+
+  refreshFeatured() {
+    const cards = [...this.trackTarget.querySelectorAll("[data-game-status]")]
+    const kickoff = (card) => Date.parse(card.dataset.gameKickoff) || null
+    const byKickoff = (a, b) => (kickoff(a) ?? Infinity) - (kickoff(b) ?? Infinity) ||
+      Number(a.id.replace("threads_game_", "")) - Number(b.id.replace("threads_game_", ""))
+    const live = cards.filter((card) => card.dataset.gameStatus === "live").sort(byKickoff)[0]
+    const finals = cards.filter((card) => card.dataset.gameStatus === "final")
+    const featured = live || finals.filter((card) => kickoff(card) !== null).sort(byKickoff).at(-1) ||
+      finals.sort((a, b) => Number(a.id.replace("threads_game_", "")) - Number(b.id.replace("threads_game_", ""))).at(-1)
+    for (const card of cards) card.dataset.featured = String(card === featured)
   }
 
   previous() {
