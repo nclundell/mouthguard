@@ -9,7 +9,7 @@ class ProfileTest < ActionDispatch::IntegrationTest
     get profile_path
 
     assert_response :success
-    assert_select "h1.border-pine-950.dark\\:border-pine-500", text: "My Profile"
+    assert_select "h1[class='text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100']", text: "My Profile"
     %w[one@example.com Pat Example P.\ Example].each do |value|
       assert_includes response.body, value
     end
@@ -23,6 +23,7 @@ class ProfileTest < ActionDispatch::IntegrationTest
     get edit_profile_path
 
     assert_response :success
+    assert_select "h1[class='text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100']", text: "Edit Profile"
     assert_select "form[action=?][enctype='multipart/form-data']", profile_path do
       assert_select "input[name='user[email_address]'][type=email][required]"
       assert_select "div.py-4.sm\\:grid.sm\\:grid-cols-3.sm\\:gap-4", count: 8 do

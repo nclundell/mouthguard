@@ -47,16 +47,18 @@ section.game-chat .threads-list {
   gap: 1rem;
 }
 
+#comments_list > li:first-child > hr {
+  display: none;
+}
+
 @media (min-width: 640px) {
   section:is(.threads-comments, .game-chat) {
-    height: 70dvh;
-    min-height: 24rem;
     display: flex;
     flex-direction: column;
   }
 
   section:is(.threads-comments, .game-chat) .threads-feed {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overflow-anchor: none;
@@ -66,7 +68,146 @@ section.game-chat .threads-list {
   section:is(.threads-comments, .game-chat) .threads-composer {
     flex: none;
     padding-top: 0.75rem;
-    border-top: 1px solid rgb(67 125 104 / 30%);
+  }
+
+  body.threads-layout {
+    height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.threads-layout > header {
+    flex: none;
+  }
+
+  body.threads-layout > main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.threads-layout > main > section[aria-labelledby="threads-games-heading"] {
+    flex: none;
+  }
+
+  body.threads-layout section.threads-comments {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  body.game-show-layout {
+    height: 100dvh;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.game-show-layout > header {
+    flex: none;
+  }
+
+  body.game-show-layout > main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.game-show-layout [data-picks-layout] {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  body.game-show-layout [data-game-content] {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.game-show-layout [data-game-content] > section[id^="game_hero_"] {
+    flex: none;
+  }
+
+  body.game-show-layout section.game-chat {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+}
+
+@media (min-width: 1024px) {
+  body.game-show-layout [data-picks-layout] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  body.game-show-layout [data-game-content] {
+    align-self: stretch;
+  }
+}
+
+/* Short desktops scroll the page so a wrapped matchup and composer stay reachable. */
+@media (min-width: 640px) and (max-height: 900px) {
+  body.threads-layout {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    display: block;
+  }
+
+  body.threads-layout > main {
+    flex: none;
+    min-height: auto;
+    display: block;
+  }
+
+  body.threads-layout section.threads-comments {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  body.game-show-layout {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    display: block;
+  }
+
+  body.game-show-layout > main {
+    flex: none;
+    min-height: auto;
+    display: block;
+  }
+
+  body.game-show-layout [data-picks-layout] {
+    flex: none;
+    min-height: auto;
+    display: grid;
+    grid-template-rows: auto;
+    align-items: start;
+  }
+
+  body.game-show-layout [data-game-content] {
+    flex: none;
+    min-height: auto;
+    display: block;
+  }
+
+  body.game-show-layout section.game-chat {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
   }
 }
 
@@ -112,7 +253,7 @@ section.game-chat .threads-list {
   }
 
   body.threads-layout section.threads-comments {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -121,7 +262,7 @@ section.game-chat .threads-list {
   }
 
   body.threads-layout section.threads-comments .threads-feed {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overflow-anchor: none;
@@ -136,7 +277,6 @@ section.game-chat .threads-list {
   body.threads-layout section.threads-comments .threads-composer {
     flex: none;
     padding-top: 0.75rem;
-    border-top: 1px solid rgb(67 125 104 / 30%);
   }
 
   body.game-show-layout {
@@ -183,8 +323,8 @@ section.game-chat .threads-list {
   }
 
   body.game-show-layout section.game-chat {
-    flex: 1;
-    min-height: min-content;
+    flex: 1 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: visible;
@@ -192,11 +332,9 @@ section.game-chat .threads-list {
   }
 
   section.game-chat .threads-feed {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    /* Keep message content out of the panel's composer-sized minimum. */
-    contain: size;
     overflow-anchor: none;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -210,7 +348,6 @@ section.game-chat .threads-list {
     flex: none;
     order: 1;
     padding-top: 0.75rem;
-    border-top: 1px solid rgb(67 125 104 / 30%);
   }
 }
 

@@ -222,7 +222,7 @@ function olderReader() {
   older.parentElement = nav
   const list = {
     dataset: {},
-    children: [{ id: "comment_26", dataset: { commentId: "26" } }],
+    children: [{ id: "comment_26", dataset: { commentId: "26" }, leadingSeparator: true }],
     get firstElementChild() { return this.children[0] },
     prepend(...items) { this.children.unshift(...items) },
     append(...items) {
@@ -267,7 +267,7 @@ function olderReader() {
 }
 
 function olderFragment(ids, nextPage) {
-  const entries = { children: ids.map((id) => ({ id: `comment_${id}`, dataset: { commentId: String(id) } })) }
+  const entries = { children: ids.map((id) => ({ id: `comment_${id}`, dataset: { commentId: String(id) }, leadingSeparator: true })) }
   const older = nextPage ? { href: `https://example.test/threads?page=${nextPage}#comments` } : null
   return { querySelector: (selector) => selector === ".threads-list" ? entries : older }
 }
@@ -279,6 +279,7 @@ test("loading older comments prepends, maintains visual position, and continues 
   controller.onFeedScroll()
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(list.children.map((item) => item.id), ["comment_24", "comment_25", "comment_26"])
+  assert.deepEqual(list.children.map((item, index) => item.leadingSeparator && index > 0), [false, true, true])
   assert.equal(messages.scrollTop, 100)
   assert.equal(controller.followLatest, false)
   assert.equal(older.href, "https://example.test/threads?page=3#comments")
@@ -357,7 +358,7 @@ test("manual Older link uses progressive loading only when the feed scrolls", as
 
 function replaceFeed(controller, messages, ids) {
   const replacementList = {
-    dataset: {}, children: ids.map((id) => ({ id: `comment_${id}`, dataset: { commentId: String(id) } })),
+    dataset: {}, children: ids.map((id) => ({ id: `comment_${id}`, dataset: { commentId: String(id) }, leadingSeparator: true })),
     prepend(...items) { this.children.unshift(...items) },
     append(...items) {
       this.children = this.children.filter((item) => !items.includes(item)).concat(items)
@@ -405,7 +406,7 @@ function replaceFeed(controller, messages, ids) {
 
 test("live feed replacement retains loaded history and its next Older link", () => {
   const { controller, messages, list } = olderReader()
-  list.prepend({ id: "comment_25", dataset: { commentId: "25" } })
+  list.prepend({ id: "comment_25", dataset: { commentId: "25" }, leadingSeparator: true })
   const { replacementList, newerLink, replacement } = replaceFeed(controller, messages, [27])
   controller.historyLoaded = true
   controller.followLatest = false
@@ -415,6 +416,7 @@ test("live feed replacement retains loaded history and its next Older link", () 
   controller.sync()
 
   assert.deepEqual(replacementList.children.map((item) => item.id), ["comment_25", "comment_26", "comment_27"])
+  assert.deepEqual(replacementList.children.map((item, index) => item.leadingSeparator && index > 0), [false, true, true])
   assert.equal(newerLink.href, "https://example.test/threads?page=3#comments")
   assert.equal(replacement.scrollTop, 40)
 })

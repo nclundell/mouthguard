@@ -18,7 +18,8 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     get threads_path
 
     assert_response :success
-    assert_select "main > h1", text: "Trash Talk"
+    assert_select "main > h1", text: "Trash Talk", count: 0
+    assert_select "main > section#comments > .comments-header > h1#comments-heading", text: "Trash Talk", count: 1
     assert_select "section[aria-labelledby=threads-games-heading] > div.overflow-x-clip > div.overflow-x-auto" do
       assert_select "a[data-game-status]" do |cards|
         assert_equal [live, upcoming, unscheduled, status_completed, completed].map { |game| game_path(game) },

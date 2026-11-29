@@ -15,13 +15,19 @@ class CommentsTest < ActionDispatch::IntegrationTest
     get threads_path
 
     assert_response :success
-    assert_select "main > h1", text: "Trash Talk"
-    assert_select "main > h1 + section[data-comments][data-controller='threads-order'][data-threads-order-page-value='1']", count: 1
+    assert_select "main > h1", text: "Trash Talk", count: 0
+    assert_select "main > section#comments[data-comments][data-controller='threads-order'][data-threads-order-page-value='1'][aria-labelledby='comments-heading']", count: 1
+    assert_select "main h1", text: "Trash Talk", count: 1
+    assert_select "#comments > .comments-header > h1#comments-heading[class='text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100']", text: "Trash Talk", count: 1
     assert_select "section[data-comments] [data-comment-id]" do |items|
       assert_equal [older.id, newer.id].map(&:to_s), items.map { |item| item["data-comment-id"] }
       assert_equal [older, newer].map { |entry| "comment_#{entry.id}" }, items.map { |item| item["id"] }
     end
     assert_select "section[data-comments] ol#comments_list > li", count: 2
+    assert_select "#comments_list > li > hr", count: 2
+    assert_select "#comments_list > li:first-child > hr", count: 1
+    assert_select "#comments_list > li:last-child > hr", count: 1
+    assert_select "#comments_list + hr", count: 0
     assert_select "html head script", text: /document\.documentElement\.classList\.add\("threads-js"\)/
     assert_select "#comments_feed.threads-feed[data-initial-scroll-pending]", count: 1
     assert_equal [ "threads_comments" ], comment_stream_names
@@ -112,6 +118,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_select "section[data-comments]", text: /No comments yet\. Start the conversation\./
     assert_select "section[data-comments] ol#comments_list", count: 1
     assert_select "section[data-comments] ol#comments_list li", count: 0
+    assert_select "section[data-comments] hr", count: 0
     assert_select "section[data-comments] #comments_empty", count: 1
     assert_select "section[data-comments] form lexxy-editor.comment-composer[name='comment[body]'][data-direct-upload-url]", count: 1
     assert_equal [ "threads_comments" ], comment_stream_names
@@ -129,9 +136,14 @@ class CommentsTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "[data-picks-side] p", text: "Picks hidden until kickoff", count: 2
+    assert_select "#game_hero_#{game.id} h1#matchup-title", text: "Game", count: 1
+    assert_select "#comments > .comments-header > div#comments-heading[class='text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100']", text: "Trash Talk", count: 1
+    assert_select "main h1", text: "Trash Talk", count: 0
     assert_select "[data-picks-layout] > [data-game-content]:nth-child(2) > section#game_hero_#{game.id} + section[data-comments]", count: 1
     assert_select "[data-picks-layout] > section[data-comments]", count: 0
     assert_select "section[data-comments] [data-comment-id=?]", comment.id.to_s, count: 1
+    assert_select "#comments_list > li > hr", count: 1
+    assert_select "#comments_list + hr", count: 0
     assert_equal [ "game_comments_#{game.id}" ], comment_stream_names
     assert_select "section[data-comments]", text: /Other game comment|General comment/, count: 0
     assert_select "section[data-comments] form[action=?]", game_comments_path(game) do
@@ -587,6 +599,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_select "#comments_feed.threads-feed ol#comments_list > li[data-comment-id]" do |items|
       assert_equal comments[2..26].map { |entry| entry.id.to_s }, items.map { |item| item["data-comment-id"] }
     end
+    assert_select "#comments_list > li > hr", count: 25
     assert_select "a[data-action='threads-order#loadOlder'][href=?]",
       threads_path(page: 3, anchor: "comments"), text: "Older"
     assert_select "turbo-cable-stream-source", count: 0
@@ -652,6 +665,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_select "#comments_feed > ol.threads-list > li[data-comment-id]" do |items|
       assert_equal comments[3..27].map { |entry| entry.id.to_s }, items.map { |item| item["data-comment-id"] }
     end
+    assert_select "#comments_list > li > hr", count: 25
     first_batch_ids = css_select("#comments_list > li[data-comment-id]").map { |item| item["data-comment-id"] }
     oldest = first_batch_ids.first
     assert_equal comments[3].id.to_s, oldest

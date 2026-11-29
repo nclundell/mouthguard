@@ -31,9 +31,9 @@
   <body data-cable-session="<%= Current.session.id if authenticated? %>" class="min-h-screen bg-amber-50 bg-linear-to-b from-amber-50 to-[#f5efdf] text-neutral-900 dark:bg-neutral-950 dark:from-neutral-900 dark:to-neutral-950 dark:text-neutral-100<%= ' threads-layout' if controller_name == 'threads' && action_name == 'index' %><%= ' game-show-layout' if controller_name == 'games' && action_name == 'show' %>">
     <%= render "layouts/navbar" %>
 
-    <main class="mx-auto w-full max-w-6xl px-5 py-10 sm:py-12">
+    <main class="mx-auto w-full max-w-6xl px-4 py-8 sm:py-8">
       <%= yield %>
     </main>
-    <% console if Rails.env.development? %>
+    <%# console if Rails.env.development? %>
   </body>
 </html>

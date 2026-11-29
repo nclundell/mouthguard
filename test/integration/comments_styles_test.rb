@@ -1,6 +1,17 @@
 require "test_helper"
 
 class CommentsStylesTest < ActiveSupport::TestCase
+  test "only the first comment's leading separator is hidden and composer borders remain editor-only" do
+    css = Rails.root.join("app/assets/stylesheets/application.css").read
+    comment = Rails.root.join("app/views/shared/_comment.html.erb").read
+    composer = Rails.root.join("app/views/shared/_comments.html.erb").read
+
+    assert_match(/#comments_list > li:first-child > hr\s*\{\s*display: none;\s*\}/, css)
+    assert_no_match(/border-b|last:border-0|last:pb-0/, comment)
+    assert_no_match(/\.threads-composer\s*\{[^}]*border-top:/m, css)
+    assert_match(/class: "comment-composer[^"]* border border-pine-600\/40/, composer)
+  end
+
   test "Threads and game chat composers use two Lexxy rows on desktop and one on mobile without changing other composers" do
     css = Rails.root.join("app/assets/stylesheets/application.css").read
 
@@ -52,15 +63,103 @@ class CommentsStylesTest < ActiveSupport::TestCase
     assert_match(/this\.resizeObserver\.observe\(list\)/, js)
   end
 
-  test "desktop Threads and game chat have tall internal feeds and bottom composers without sizing other pages" do
+  test "desktop Threads and game chat size to content up to the available viewport with docked composers" do
     css = Rails.root.join("app/assets/stylesheets/application.css").read
     desktop = css.match(/@media \(min-width: 640px\) \{(.*?)\n\}/m)
 
     assert desktop
-    assert_match(/section:is\(\.threads-comments, \.game-chat\) \{[^}]*height: 70dvh;[^}]*display: flex;[^}]*flex-direction: column;/m, desktop[1])
-    assert_match(/section:is\(\.threads-comments, \.game-chat\) \.threads-feed \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, desktop[1])
+    assert_match(/section:is\(\.threads-comments, \.game-chat\) \{[^}]*display: flex;[^}]*flex-direction: column;/m, desktop[1])
+    assert_match(/section:is\(\.threads-comments, \.game-chat\) \.threads-feed \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, desktop[1])
     assert_match(/section:is\(\.threads-comments, \.game-chat\) \.threads-composer \{[^}]*flex: none;/m, desktop[1])
-    assert_no_match(/body\.game-show-layout|body\.threads-layout|\[data-picks-layout\]/, desktop[1])
+    assert_match(/body\.threads-layout \{[^}]*height: 100dvh;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*display: flex;/m, desktop[1])
+    assert_match(/body\.threads-layout > main \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, desktop[1])
+    assert_match(/body\.threads-layout > main > section\[aria-labelledby="threads-games-heading"\] \{[^}]*flex: none;/m, desktop[1])
+    assert_match(/body\.threads-layout section\.threads-comments \{[^}]*flex: 0 1 auto;[^}]*min-height: 0;[^}]*overflow: visible;/m, desktop[1])
+    assert_no_match(/max-height:/, desktop[1].match(/body\.threads-layout section\.threads-comments \{([^}]*)\}/)[1])
+    assert_no_match(/section\.threads-comments \{[^}]*(?<!max-)height: 70dvh;|section\.threads-comments \{[^}]*min-height: 24rem;/m, desktop[1])
+  end
+
+  test "desktop game show sizes the chat to available space without changing pick sidebar scrolling" do
+    css = Rails.root.join("app/assets/stylesheets/application.css").read
+    desktop = css.match(/@media \(min-width: 640px\) \{(.*?)\n\}/m)[1]
+
+    assert_match(/body\.game-show-layout \{[^}]*height: 100dvh;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*display: flex;[^}]*flex-direction: column;/m, desktop)
+    assert_match(/body\.game-show-layout > header \{[^}]*flex: none;/m, desktop)
+    assert_match(/body\.game-show-layout > main \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, desktop)
+    assert_match(/body\.game-show-layout \[data-picks-layout\] \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, desktop)
+    assert_match(/body\.game-show-layout \[data-game-content\] \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, desktop)
+    assert_match(/body\.game-show-layout \[data-game-content\] > section\[id\^="game_hero_"\] \{[^}]*flex: none;/m, desktop)
+    assert_match(/body\.game-show-layout section\.game-chat \{[^}]*flex: 0 1 auto;[^}]*min-height: 0;[^}]*overflow: visible;/m, desktop)
+    assert_no_match(/max-height:/, desktop.match(/body\.game-show-layout section\.game-chat \{([^}]*)\}/)[1])
+    assert_no_match(/body\.game-show-layout section\.game-chat \.threads-feed \{/, desktop)
+    assert_no_match(/\[data-picks-side(?:[^\{]*)\{[^}]*overflow(?:-y)?:/m, css)
+  end
+
+  test "desktop chats grow with sparse feeds but keep the heading and composer when busy feeds scroll" do
+    css = Rails.root.join("app/assets/stylesheets/application.css").read
+    desktop = css.match(/@media \(min-width: 640px\) \{(.*?)\n\}/m)[1]
+    rule = ->(selector) { desktop.match(/#{Regexp.escape(selector)} \{([^}]*)\}/)[1] }
+    threads = rule.call("body.threads-layout section.threads-comments")
+    game = rule.call("body.game-show-layout section.game-chat")
+    feed = rule.call("section:is(.threads-comments, .game-chat) .threads-feed")
+
+    %w[flex min-height overflow].each do |property|
+      assert_equal threads.match(/#{property}: ([^;]+);/)[1], game.match(/#{property}: ([^;]+);/)[1]
+    end
+    assert_match(/flex: 0 1 auto;/, threads)
+    assert_match(/min-height: 0;/, threads)
+    assert_match(/min-height: 0;/, game)
+    assert_no_match(/max-height:/, threads + game)
+    assert_match(/overflow: visible;/, threads)
+    assert_match(/overflow: visible;/, game)
+    assert_match(/display: flex;[^}]*flex-direction: column;/m, rule.call("section:is(.threads-comments, .game-chat)"))
+    assert_match(/flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, feed)
+    assert_match(/flex: none;/, rule.call("section:is(.threads-comments, .game-chat) .threads-composer"))
+    assert_no_match(/grid-template-rows:/, rule.call("section:is(.threads-comments, .game-chat)"))
+    assert_no_match(/min-height: min-content;/, threads + game)
+    assert_no_match(/contain:\s*size/, feed)
+    comments = Rails.root.join("app/views/shared/_comments.html.erb").read
+    assert_match(/<div class="comments-header">.*id="comments-heading"[^>]*>Trash Talk<\/(?:h1|div)>.*<\/div>\s*<%= render "shared\/comments_feed"[^%]*%>\s*<%= form_with[^%]*threads-composer/m, comments)
+    assert_no_match(/(?<!max-)height:\s*(?:70dvh|24rem);|min-height:\s*24rem;/, threads + game)
+  end
+
+  test "large desktop game show keeps the three-column picks grid while center chat fills its row" do
+    css = Rails.root.join("app/assets/stylesheets/application.css").read
+    game = Rails.root.join("app/views/games/show.html.erb").read
+    side = Rails.root.join("app/views/games/_pick_side.html.erb").read
+    large = css.match(/@media \(min-width: 1024px\) \{(.*?)\n\}/m)
+
+    assert large, "Expected a large-desktop grid override"
+    assert_match(/lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,3fr\)_minmax\(0,1fr\)\]/, game)
+    assert_match(/body\.game-show-layout \[data-picks-layout\] \{[^}]*display: grid;[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*align-items: start;/m, large[1])
+    assert_match(/body\.game-show-layout \[data-game-content\] \{[^}]*align-self: stretch;/m, large[1])
+    assert_no_match(/\[data-picks-side(?:[^\{]*)\{[^}]*overflow(?:-y)?:/m, css)
+    assert_no_match(/overflow-(?:y-)?(?:auto|hidden)/, side.match(/<aside data-picks-side[^>]*>/)[0])
+  end
+
+  test "short desktop Threads and game shows return to page scrolling without capped chats" do
+    css = Rails.root.join("app/assets/stylesheets/application.css").read
+    short = css.match(/@media \(min-width: 640px\) and \(max-height: 900px\) \{(.*?)\n\}/m)
+
+    assert short, "Expected a short desktop viewport fallback"
+    rules = short[1]
+    assert_match(/body\.game-show-layout \{[^}]*height: auto;[^}]*min-height: 100dvh;[^}]*overflow: visible;[^}]*display: block;/m, rules)
+    assert_match(/body\.threads-layout \{[^}]*height: auto;[^}]*min-height: 100dvh;[^}]*overflow: visible;[^}]*display: block;/m, rules)
+    assert_match(/body\.game-show-layout > main \{[^}]*flex: none;[^}]*display: block;/m, rules)
+    assert_match(/body\.game-show-layout \[data-picks-layout\] \{[^}]*flex: none;[^}]*display: grid;[^}]*grid-template-rows: auto;[^}]*align-items: start;/m, rules)
+    assert_match(/body\.game-show-layout \[data-game-content\] \{[^}]*flex: none;[^}]*display: block;/m, rules)
+    game_chat = rules.match(/body\.game-show-layout section\.game-chat \{([^}]*)\}/)[1]
+    assert_match(/flex: none;[^}]*min-height: 0;[^}]*overflow: visible;/m, game_chat)
+    assert_no_match(/max-height:/, game_chat)
+    assert_match(/body\.threads-layout \{[^}]*height: auto;[^}]*overflow: visible;[^}]*display: block;/m, rules)
+    assert_match(/body\.threads-layout > main \{[^}]*display: block;/m, rules)
+    threads_chat = rules.match(/body\.threads-layout section\.threads-comments \{([^}]*)\}/)[1]
+    assert_match(/flex: none;[^}]*min-height: 0;[^}]*overflow: visible;/m, threads_chat)
+    assert_no_match(/max-height:/, threads_chat)
+    assert_match(/section:is\(\.threads-comments, \.game-chat\) \.threads-feed \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, css)
+    assert_no_match(/section:is\(\.threads-comments, \.game-chat\) \{[^}]*grid-template-rows:/m, css)
+    assert_no_match(/(?<!max-)height: 70dvh;|min-height: 24rem;/, rules)
+    assert_no_match(/\[data-picks-side(?:[^\{]*)\{[^}]*overflow(?:-y)?:/m, css)
   end
 
   test "mobile Threads bounds the page and scrolls messages inside the rounded panel above its composer" do
@@ -70,8 +169,8 @@ class CommentsStylesTest < ActiveSupport::TestCase
     assert mobile, "Expected mobile-only Threads rules"
     assert_match(/body\.threads-layout \{[^}]*height: 100dvh;[^}]*overflow: hidden;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
     assert_match(/body\.threads-layout > main \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
-    assert_match(/body\.threads-layout section\.threads-comments \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
-    assert_match(/body\.threads-layout section\.threads-comments \.threads-feed \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, mobile[1])
+    assert_match(/body\.threads-layout section\.threads-comments \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
+    assert_match(/body\.threads-layout section\.threads-comments \.threads-feed \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, mobile[1])
     assert_match(/body\.threads-layout section\.threads-comments \.threads-feed \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/m, mobile[1])
     assert_match(/body\.threads-layout section\.threads-comments \.threads-feed::-webkit-scrollbar \{\s*display: none;\s*\}/, mobile[1])
     assert_match(/body\.threads-layout section\.threads-comments \.threads-composer \{[^}]*flex: none;/m, mobile[1])
@@ -94,8 +193,9 @@ class CommentsStylesTest < ActiveSupport::TestCase
     assert_match(/body\.game-show-layout \[data-game-content\] > section\[id\^="game_hero_"\] \{[^}]*flex: none;/m, mobile)
     panel = mobile.match(/body\.game-show-layout section\.game-chat \{([^}]*)\}/)[1]
     feed = mobile.match(/section\.game-chat \.threads-feed \{([^}]*)\}/)[1]
-    assert_match(/flex: 1;[^}]*min-height: min-content;[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: visible;/m, panel)
-    assert_match(/flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*contain: size;/m, feed)
+    assert_match(/flex: 1 1 auto;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: visible;/m, panel)
+    assert_match(/flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, feed)
+    assert_no_match(/contain: size;/, feed)
     assert_match(/section\.game-chat \.threads-feed \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/m, mobile)
     assert_match(/section\.game-chat \.threads-feed::-webkit-scrollbar \{\s*display: none;/, mobile)
     assert_match(/section\.game-chat \.threads-composer \{[^}]*flex: none;/m, mobile)
@@ -127,7 +227,7 @@ class CommentsStylesTest < ActiveSupport::TestCase
     end
     assert_equal rule.call("body.threads-layout section.threads-comments .threads-feed::-webkit-scrollbar"),
       rule.call("section.game-chat .threads-feed::-webkit-scrollbar")
-    %w[flex padding-top border-top].each do |property|
+    %w[flex padding-top].each do |property|
       assert_equal rule.call("body.threads-layout section.threads-comments .threads-composer").match(/#{property}: ([^;]+);/)[1],
         rule.call("section.game-chat .threads-composer").match(/#{property}: ([^;]+);/)[1]
     end

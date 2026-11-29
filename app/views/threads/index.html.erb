@@ -1,7 +1,7 @@
 <% if @games.any? %>
-  <section class="mb-8 min-w-0" aria-labelledby="threads-games-heading" data-controller="threads-carousel">
+  <section class="min-w-0" aria-labelledby="threads-games-heading" data-controller="threads-carousel">
     <%= turbo_stream_from "threads_games" %>
-      <div class="relative mt-4 min-w-0 overflow-x-clip">
+      <div class="relative min-w-0 overflow-x-clip">
         <div data-threads-carousel-target="track" role="region" aria-label="Season games" tabindex="0" class="threads-games-track flex gap-3 overflow-x-auto px-12 py-2 scroll-px-12 focus-visible:outline-2 focus-visible:outline-pine-700">
           <% @games.each do |game| %>
             <%= render "threads/game_card", game: game, comment_count: @game_comment_counts.fetch(game.id, 0) %>
@@ -14,7 +14,5 @@
       </div>
   </section>
 <% end %>
-
-<h1 class="border-l-4 border-pine-950 pl-4 text-3xl font-bold tracking-tight text-neutral-900 dark:border-pine-500 dark:text-neutral-100">Trash Talk</h1>
 
 <%= render "shared/comments", comments: @comments.reverse, comment: @comment, form_url: comments_path(page: (@comment_page if @comment_page > 1)), page_path: threads_path, page: @comment_page, has_older_comments: @has_older_comments, stream_name: "threads_comments", threads: true %>
