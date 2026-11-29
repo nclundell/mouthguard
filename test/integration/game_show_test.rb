@@ -163,6 +163,12 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "main h1", text: "Championship Bowl", count: 1
     assert_select "main h1", count: 1
     assert_equal 1, css_select("main").text.scan("Championship Bowl").length
+    assert_select "#game_hero_#{game.id} [data-matchup-header][class~='py-4'][class~='sm:py-8']"
+    assert_select "#game_hero_#{game.id} [data-matchup-content] > div[class~='py-5'][class~='sm:py-12']" do
+      assert_select "> div[class~='gap-1'][class~='sm:gap-6']"
+      assert_select "[data-team][class~='gap-2'][class~='sm:gap-3']", count: 2
+    end
+    assert_select "[data-team] img[class~='size-12'][class~='sm:size-24']", count: 3
     assert_select "[data-team='away'] h2", text: "Away School"
     assert_select "[data-team='home'] h2", text: "Home School"
     assert_select "[data-team] [data-score]", count: 0
@@ -177,6 +183,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "h1#matchup-title + time[data-kickoff][datetime=?][data-controller='local-time']", kickoff.iso8601
     assert_select "[data-matchup] table + [data-game-status]", text: "Upcoming"
     assert_select "[data-broadcast]", text: "ESPN"
+    assert_select "[data-matchup-content] div[class~='mt-5'][class~='pt-4'][class~='sm:mt-8'][class~='sm:pt-6'] > [data-broadcast]", count: 1
     assert_select "[data-matchup] [data-broadcast]", count: 0
     assert_select "[data-kickoff]", count: 1
     assert_select "[data-game-status]", count: 1
@@ -194,6 +201,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "main h1", count: 1
     assert_select "[data-team='away']", text: /TBD/
     assert_select "[data-team='home']", text: /TBD/
+    assert_select "[data-team] div[aria-hidden='true'][class~='size-12'][class~='sm:size-24']", count: 2
     assert_select "[data-matchup] > span", text: "VS"
     assert_select "[data-matchup] table", count: 0
     assert_select "[data-matchup] span + [data-game-status]", text: "Upcoming"
