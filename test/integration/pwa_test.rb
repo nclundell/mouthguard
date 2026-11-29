@@ -19,7 +19,7 @@ class PwaTest < ActionDispatch::IntegrationTest
     assert_equal "/", manifest.fetch("scope")
     assert_equal "standalone", manifest.fetch("display")
     assert_equal "#fffbeb", manifest.fetch("background_color")
-    assert_equal "#171717", manifest.fetch("theme_color")
+    assert_equal "#000000", manifest.fetch("theme_color")
     assert_equal [ { "src" => "/icon.png", "type" => "image/png", "sizes" => "512x512" } ], manifest.fetch("icons")
   end
 

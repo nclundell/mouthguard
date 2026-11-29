@@ -234,14 +234,25 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "[data-scoreboard-empty] a[href=?]", games_path
   end
 
-  test "desktop navigation lists games before picks" do
+  test "desktop navigation lists dashboard before games and picks" do
     sign_in_as users(:one)
 
     get root_path
 
     assert_response :success
     assert_select "header nav[aria-label='Main navigation'] > a" do |links|
-      assert_equal %w[Games Picks Leaders Legends Threads], links.map(&:text)
+      assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+      assert_equal root_path, links.first["href"]
+    end
+  end
+
+  test "next move links to Threads instead of Games" do
+    get root_path
+
+    assert_response :success
+    assert_select "section[aria-labelledby='next-move-heading']" do
+      assert_select "a[href=?]", threads_path, text: /Threads →.*Join the conversation around every game/
+      assert_select "a", text: /Games →/, count: 0
     end
   end
 
@@ -277,12 +288,11 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "main.bg-linear-to-b", 0
     assert_select "body.dark\\:bg-neutral-950.dark\\:text-neutral-100"
     assert_select "h1.dark\\:text-neutral-100", text: "Dashboard"
-    assert_select "header.sticky.top-0.z-30[class~='sm:static'].bg-black.bg-linear-to-b.from-neutral-800.to-black:not(.shadow-md):not([class~='shadow-black/25'])", 1
+    assert_select "header.sticky.top-0.z-30.bg-black.text-white[class~='sm:static'][class~='sm:bg-linear-to-b'][class~='sm:from-neutral-800'][class~='sm:to-black']:not(.bg-linear-to-b):not(.from-neutral-800):not(.to-black):not(.shadow-md):not([class~='shadow-black/25'])", 1
     assert_select "header.border-b", 0
     assert_select "details > div.bg-black:not(.border):not(.border-neutral-800):not(.bg-linear-to-b):not(.from-neutral-900):not(.to-black):not(.shadow-lg)"
-    assert_select "header a.text-neutral-100[class~='hover:text-pine-400']", text: "Mouthguard"
-    assert_select "header a[href=?] > svg[data-icon=mouthguard][aria-hidden=true] + span", root_path, text: "Mouthguard", count: 1
-    assert_select "header a[href=?] > svg.size-8.text-amber-500[viewBox='0 0 24 24'][fill=currentColor] path[d='M2 5a2 2 0 0 1 4 0v4a6 6 0 0 0 12 0V5a2 2 0 0 1 4 0v4A10 10 0 0 1 2 9V5Z']", root_path, count: 1
+    assert_select "header div.text-neutral-100 > svg[data-icon=mouthguard][aria-hidden=true] + span", text: "Mouthguard", count: 1
+    assert_select "header div.text-neutral-100 > svg.size-8.text-amber-500[viewBox='0 0 24 24'][fill=currentColor] path[d='M2 5a2 2 0 0 1 4 0v4a6 6 0 0 0 12 0V5a2 2 0 0 1 4 0v4A10 10 0 0 1 2 9V5Z']", count: 1
     assert_select "h1.border-pine-950.dark\\:border-pine-500", text: "Dashboard"
     assert_select "head script[src*='theme']", 1
     assert_select "header [data-theme-toggle][type=button][role=switch][aria-label='Dark Mode'][title='Toggle dark mode'][aria-checked=false]", 1
@@ -296,9 +306,9 @@ class DashboardTest < ActionDispatch::IntegrationTest
       assert_select "> details.sm\\:hidden > summary", 1
     end
     assert_select "header [data-theme-system]", 0
-    assert_select "header a[href=?]", root_path, text: "Mouthguard"
+    assert_select "header a", text: "Mouthguard", count: 0
     assert_select "header nav[aria-label='Main navigation']", 1
-    assert_select "header a", text: "Dashboard", count: 0
+    assert_select "header nav[aria-label='Main navigation'] > a[href=?]", root_path, text: "Dashboard", count: 1
     assert_select "details.hidden.sm\\:block[data-close-on-outside]", 1 do
       assert_select "summary.h-11.w-40.border.border-transparent.text-neutral-100[class~='hover:border-pine-500'][class~='hover:bg-neutral-800']:not(.bg-pine-900):not(.bg-pine-950):not([class~='border-pine-900'])[class*='focus-visible:']", text: /Pat Example/
       assert_select "summary > span.min-w-0.flex-1.truncate[title='Pat Example']", text: "Pat Example"
@@ -320,7 +330,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
       assert_select "div.absolute.inset-x-0.top-full.w-full.z-20:not(.mt-2):not(.w-56)" do
         assert_select "div.mx-auto.max-w-6xl.px-5" do
           assert_select "nav[aria-label='Mobile navigation']", 1
-          assert_select "a", text: "Dashboard", count: 0
+          assert_select "nav[aria-label='Mobile navigation'] > a[href=?]", root_path, text: "Dashboard", count: 1
           assert_select "[data-theme-toggle]", 0
           assert_select "form[action=?][method=post]", session_path do
             assert_select "button", text: "Sign out"
@@ -368,12 +378,14 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "details.sm\\:hidden" do
       assert_select "nav[aria-label='Mobile navigation'] > a" do |links|
-        assert_equal %w[Games Picks Leaders Legends Threads], links.map(&:text)
+        assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+        assert_equal root_path, links.first["href"]
       end
       assert_select "nav + br + hr + br + div.flex.items-center", text: /Pat Example/
       assert_select "a[href=?]", profile_path, text: "My Profile"
       assert_select "a[href=?]", my_picks_path, text: "My Picks"
       assert_select "form[action=?] button", session_path, text: "Sign Out"
+      assert_select "form[action=?] button.min-h-11.w-full.px-3.text-left.font-medium:not(.text-sm)", session_path, text: "Sign Out"
       assert_select "a[href=?]", new_session_path, count: 0
     end
     assert_select "details.hidden.sm\\:block > summary", text: /Pat Example/
@@ -425,9 +437,10 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", 1 do |sources|
       assert_equal "dashboard_games", Turbo.signed_stream_verifier.verified(sources.first["signed-stream-name"])
     end
-    assert_select "header a[href=?] > svg[data-icon=mouthguard][aria-hidden=true] + span", root_path, text: "Mouthguard", count: 1
+    assert_select "header div.text-neutral-100 > svg[data-icon=mouthguard][aria-hidden=true] + span", text: "Mouthguard", count: 1
     assert_select "header nav[aria-label='Main navigation'] > a" do |links|
-      assert_equal %w[Games Picks Leaders Legends Threads], links.map(&:text)
+      assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+      assert_equal root_path, links.first["href"]
     end
     assert_select "header [data-theme-toggle]", count: 1
     assert_select "header > div.flex-wrap > div.items-center.gap-2 > div.sm\\:flex a.h-11.w-40[href=?]", new_session_path, text: "Sign In", count: 1
@@ -435,7 +448,8 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "header details.sm\\:hidden", count: 1 do
       assert_select "summary span.sr-only", text: "Open navigation menu"
       assert_select "nav[aria-label='Mobile navigation'] > a" do |links|
-        assert_equal %w[Games Picks Leaders Legends Threads], links.map(&:text)
+        assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+        assert_equal root_path, links.first["href"]
       end
       assert_select "nav + br + hr + br + a[href=?]", new_session_path, text: "Sign In", count: 1
       assert_select "a[href=?]", profile_path, count: 0
@@ -482,9 +496,9 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "header [data-theme-toggle][type=button][role=switch][aria-label='Dark Mode'][title='Toggle dark mode'][aria-checked=false]", 1
     assert_select "header [data-theme-system]", 0
     assert_select "body.bg-amber-50.dark\\:bg-neutral-950"
-    assert_select "header.bg-black.bg-linear-to-b.from-neutral-800.to-black:not(.shadow-md):not([class~='shadow-black/25'])"
+    assert_select "header.bg-black.text-white[class~='sm:bg-linear-to-b'][class~='sm:from-neutral-800'][class~='sm:to-black']:not(.bg-linear-to-b):not(.from-neutral-800):not(.to-black):not(.shadow-md):not([class~='shadow-black/25'])"
     assert_select "header.border-b", 0
-    assert_select "header a[href=?] > svg[data-icon=mouthguard] + span", root_path, text: "Mouthguard"
+    assert_select "header div.text-neutral-100 > svg[data-icon=mouthguard] + span", text: "Mouthguard"
     assert_select "header div.flex-wrap > div.items-center.gap-2" do
       assert_select "> [data-theme-toggle].size-11[class*='focus-visible:'][role=switch]", 1
       assert_select "[data-theme-icon=off][aria-hidden=true]:not([hidden]) path[d='M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008']", 1
