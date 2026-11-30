@@ -137,6 +137,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_redirected_to threads_path
     assert_equal [ target ], Comment.last.mentioned_users.to_a
     assert_equal "@two Selected Two", Comment.last.body.to_plain_text.strip
+    assert_equal [ "Selected Two" ], Nokogiri::HTML.fragment(Comment.last.body.body.to_html).css("strong.font-semibold").map(&:text)
+    assert_equal "@two ", Nokogiri::HTML.fragment(Comment.last.body.body.to_html).at_css("p").children.first.text
   end
 
   test "selected IDs and occurrences stay aligned at the first 50 positions" do
@@ -272,16 +274,22 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_equal [ target ], comment.mentioned_users.to_a
     assert_equal 2, comment.body.to_plain_text.scan("@two").size
     assert_includes comment.body.to_plain_text, target.name
+    saved = Nokogiri::HTML.fragment(comment.reload.body.body.to_html)
+    assert_equal [ target.name ], saved.css("strong.font-semibold").map(&:text)
+    assert_equal 2, saved.text.scan("@two").size
     feed = streams.sole.at_css("template #comments_feed")
     assert_includes feed.at_css("li#comment_#{comment.id}").text, target.name
+    assert_equal [ target.name ], feed.css("li#comment_#{comment.id} .lexxy-content strong.font-semibold").map(&:text)
     get threads_path
     assert_select "li#comment_#{comment.id} .lexxy-content" do
       assert_select "br", count: 1
       assert_select "p", count: 2
       assert_select "span[data-comment-mention-id]", count: 0
+      assert_select "strong.font-semibold", text: target.name, count: 1
     end
     fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
     assert_equal 2, fragment.text.scan("@two").size
+    assert_equal 2, fragment.xpath(".//text()[not(ancestor::strong)]").map(&:text).join.scan("@two").size
     assert_includes fragment.text, target.name
     assert_not_includes fragment.to_html, "<Two>"
   end
@@ -370,7 +378,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
   test "failed post preserves repeated mentions of one user but saves one association" do
     sign_in_as users(:one)
     target = users(:two)
-    body = "<p>Hello</p><p>@two and @two</p><img src='https://example.com/invalid.png'>"
+    body = "<p>Hello</p><p>@two and @two and @two</p><img src='https://example.com/invalid.png'>"
     post comments_path, params: { comment: { body: body,
       mention_user_ids: [ target.id, target.id ], mention_occurrences: [ 0, 1 ] } }, as: :turbo_stream
     assert_response :unprocessable_entity
@@ -378,10 +386,15 @@ class MentionsTest < ActionDispatch::IntegrationTest
       [ { id: target.id, handle: "two", name: target.name, occurrence: 0 },
         { id: target.id, handle: "two", name: target.name, occurrence: 1 } ].to_json
 
-    post comments_path, params: { comment: { body: "<p>Hello</p><p>@two and @two</p>",
+    post comments_path, params: { comment: { body: "<p>Hello</p><p>@two and @two and @two</p>",
       mention_user_ids: [ target.id, target.id ], mention_occurrences: [ 0, 1 ] } }
     assert_redirected_to threads_path
-    assert_equal [ target ], Comment.last.mentioned_users.to_a
+    comment = Comment.last
+    assert_equal [ target ], comment.mentioned_users.to_a
+    get threads_path
+    fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
+    assert_equal [ target.name, target.name ], fragment.css("strong.font-semibold").map(&:text)
+    assert_equal 1, fragment.xpath(".//text()[not(ancestor::strong)]").map(&:text).join.scan("@two").size
   end
 
   test "full email local parts remain searchable and visible" do

@@ -116,8 +116,16 @@ class CommentMentionSubmission
     end
     replacements.each do |node, entries|
       content = node.text
-      entries.sort_by(&:first).reverse_each { |start, length, name| content[start, length] = name }
-      node.content = content
+      cursor = 0
+      entries.sort_by(&:first).each do |start, length, name|
+        node.add_previous_sibling(Nokogiri::XML::Text.new(content[cursor...start], fragment)) if start > cursor
+        strong = Nokogiri::XML::Node.new("strong", fragment)
+        strong["class"] = "font-semibold"
+        strong.content = name
+        node.add_previous_sibling(strong)
+        cursor = start + length
+      end
+      node.content = content[cursor..]
     end
     @comment.body = fragment.to_html
   end
