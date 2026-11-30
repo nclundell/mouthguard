@@ -21,7 +21,7 @@ Rails.application.routes.draw do
   resources :notifications, only: [ :index ] do
     collection { patch :dismiss_all }
     member do
-      get :open
+      post :open
       patch :dismiss
     end
   end

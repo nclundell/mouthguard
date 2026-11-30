@@ -17,17 +17,26 @@ class NotificationsController < ApplicationController
       return redirect_to notifications_path, notice: "This mention is from an archived season and cannot be viewed."
     end
 
+    notification.mark_read_and_dismissed!
+
     scope = Comment.current.where(game_id: comment.game_id)
     newer = scope.where("comments.created_at > :time OR (comments.created_at = :time AND comments.id > :id)",
       time: comment.created_at, id: comment.id).count
     path = comment.game_id ? game_path(comment.game_id, page: newer / 25 + 1) : threads_path(page: newer / 25 + 1)
-    redirect_to "#{path}#comment_#{comment.id}"
+    redirect_to "#{path}#comment_#{comment.id}", status: :see_other
   end
 
   def dismiss
     notification = Current.user.comment_mentions.active.find(params[:id])
     notification.update!(dismissed_at: Time.current)
-    redirect_back fallback_location: notifications_path, allow_other_host: false, notice: "Notification dismissed."
+    if params[:source] == "menu" && request.format.turbo_stream?
+      render turbo_stream: [
+        turbo_stream.replace("notifications_menu", partial: "layouts/notifications_menu", locals: { open: true }),
+        turbo_stream.remove(notification)
+      ]
+    else
+      redirect_back fallback_location: notifications_path, allow_other_host: false, notice: "Notification dismissed."
+    end
   end
 
   def dismiss_all

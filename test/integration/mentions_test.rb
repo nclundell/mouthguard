@@ -416,40 +416,65 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_select "header li#bell_comment_mention_#{read.id}", 1
     assert_select "header li#bell_comment_mention_#{other.id}", 0
     assert_select "header li#bell_comment_mention_#{dismissed.id}", 0
-    assert_select "header li#bell_comment_mention_#{mine.id}[class*='hover:bg-neutral-800'][class*='focus-within:bg-neutral-800'] > a[href=?][class*='flex-1'][class*='focus-visible:outline-2']", open_notification_path(mine), count: 1
+    assert_select "header li#bell_comment_mention_#{mine.id}[class*='hover:bg-neutral-800'][class*='focus-within:bg-neutral-800'] > form[action=?][method=post][class*='flex-1'] > button[class*='w-full'][class*='focus-visible:outline-2']", open_notification_path(mine), count: 1
     assert_select "header li#bell_comment_mention_#{mine.id} > a[class*='hover:bg-neutral-800']", count: 0
     assert_select "header li#bell_comment_mention_#{mine.id} form[action=?]", dismiss_notification_path(mine), count: 1
+    assert_select "header li#bell_comment_mention_#{mine.id} form[action=?] input[name=source][value=menu]", dismiss_notification_path(mine), count: 1
     assert_select "header li#bell_comment_mention_#{mine.id} form[action=?] button[aria-label=?][title=?]",
       dismiss_notification_path(mine), "Dismiss notification from #{mine.comment.user.name}",
       "Dismiss notification from #{mine.comment.user.name}", count: 1
     assert_select "header li#bell_comment_mention_#{mine.id} form button[class*='hover:bg-neutral-800']", count: 0
     assert_select "header li#bell_comment_mention_#{mine.id} form[action=?] button svg[aria-hidden=true]",
       dismiss_notification_path(mine), count: 1
-    assert_select "header li#bell_comment_mention_#{mine.id} > a form", count: 0
-    assert_select "main li#comment_mention_#{mine.id} form[action=?][method=get]", open_notification_path(mine), count: 1
+    assert_select "header li#bell_comment_mention_#{mine.id} form form", count: 0
+    assert_select "main li#comment_mention_#{mine.id} form[action=?][method=post]", open_notification_path(mine), count: 1
     assert_select "header a[href=?]", notifications_path, text: "View all", count: 1
   end
 
-  test "opening a mention follows its comment but does not mark it read before it is visible" do
+  test "opening a mention immediately reads and dismisses only that notification before navigating" do
     threads_mention = notification_for(users(:one), body: "Thread mention")
     game = Game.create!(cfbd_id: 99_905)
     game_mention = notification_for(users(:one), body: "Game mention", game: game)
+    other = threads_mention.comment.comment_mentions.create!(user: users(:two))
     sign_in_as users(:one)
 
-    get open_notification_path(threads_mention)
+    post open_notification_path(threads_mention)
     assert_redirected_to "#{threads_path(page: 1)}#comment_#{threads_mention.comment_id}"
-    assert_nil threads_mention.reload.read_at
+    assert_not_nil threads_mention.reload.read_at
+    assert_not_nil threads_mention.dismissed_at
+    assert_nil game_mention.reload.read_at
+    assert_nil game_mention.dismissed_at
+    assert_nil other.reload.read_at
+    assert_nil other.dismissed_at
     follow_redirect!
     assert_select "li#comment_#{threads_mention.comment_id}", 1
-    assert_select "header summary[aria-label='Notifications, 2 unread'] > span[aria-hidden=true]", text: "2", count: 1
+    assert_select "header summary[aria-label='Notifications, 1 unread'] > span[aria-hidden=true]", text: "1", count: 1
+    assert_select "header li#bell_comment_mention_#{threads_mention.id}", count: 0
+    assert_select "header li#bell_comment_mention_#{game_mention.id}", count: 1
 
-    get open_notification_path(game_mention)
+    post open_notification_path(game_mention)
     assert_redirected_to "#{game_path(game, page: 1)}#comment_#{game_mention.comment_id}"
-    assert_nil game_mention.reload.read_at
+    assert_not_nil game_mention.reload.read_at
+    assert_not_nil game_mention.dismissed_at
     get notifications_path
-    assert_select "li#comment_mention_#{threads_mention.id}", 1
-    assert_select "li#comment_mention_#{game_mention.id}", 1
-    assert_select "header summary[aria-label='Notifications, 2 unread'] > span[aria-hidden=true]", text: "2", count: 1
+    assert_select "li#comment_mention_#{threads_mention.id}", 0
+    assert_select "li#comment_mention_#{game_mention.id}", 0
+    assert_select "header summary[aria-label='Notifications'] span[data-notifications-badge]", count: 0
+    assert_nil other.reload.read_at
+    assert_nil other.dismissed_at
+  end
+
+  test "opening an already read notification keeps its read time and dismisses it" do
+    mention = notification_for(users(:one), body: "Previously read")
+    mention.update!(read_at: 1.hour.ago)
+    original_read_at = mention.reload.read_at
+    sign_in_as users(:one)
+
+    post open_notification_path(mention)
+
+    assert_redirected_to "#{threads_path(page: 1)}#comment_#{mention.comment_id}"
+    assert_equal original_read_at, mention.reload.read_at
+    assert_not_nil mention.dismissed_at
   end
 
   test "visible comment endpoint reads only the signed-in recipient's active mentions" do
@@ -527,10 +552,11 @@ class MentionsTest < ActionDispatch::IntegrationTest
     25.times { |index| Comment.create!(user: users(:two), body: "Newer #{index}") }
     sign_in_as users(:one)
 
-    get open_notification_path(mention)
+    post open_notification_path(mention)
 
     assert_redirected_to "#{threads_path(page: 2)}#comment_#{mention.comment_id}"
-    assert_nil mention.reload.read_at
+    assert_not_nil mention.reload.read_at
+    assert_not_nil mention.dismissed_at
     follow_redirect!
     assert_select "li#comment_#{mention.comment_id}[data-comment-id=?]", mention.comment_id.to_s
   end
@@ -546,14 +572,15 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", dismiss_notification_path(mention), count: 1
     assert_select "header summary[aria-label='Notifications, 1 unread'] > span[aria-hidden=true]", text: "1", count: 1
     assert_select "header li#bell_comment_mention_#{mention.id}", text: /Archived season — comment unavailable/
-    assert_select "header li#bell_comment_mention_#{mention.id} > a[href=?]", open_notification_path(mention), count: 0
+    assert_select "header li#bell_comment_mention_#{mention.id} form[action=?]", open_notification_path(mention), count: 0
     assert_select "header li#bell_comment_mention_#{mention.id} > div", text: /Archived season — comment unavailable/, count: 1
     assert_select "header li#bell_comment_mention_#{mention.id} form[action=?] button[aria-label=?]",
       dismiss_notification_path(mention), "Dismiss notification from #{mention.comment.user.name}", count: 1
 
-    get open_notification_path(mention)
+    post open_notification_path(mention)
     assert_redirected_to notifications_path
     assert_nil mention.reload.read_at
+    assert_nil mention.dismissed_at
     follow_redirect!
     assert_select "p[role=status]", text: /archived season/
     assert_select "li#comment_mention_#{mention.id}", 1
@@ -620,12 +647,92 @@ class MentionsTest < ActionDispatch::IntegrationTest
     get notifications_path
     assert_select "li#comment_mention_#{mention.id}", 0
     assert_select "header summary[aria-label='Notifications'] > span", count: 0
-    get open_notification_path(mention)
+    post open_notification_path(mention)
     assert_response :not_found
   end
 
-  test "menu dismissal returns to its page and rejects external referrers" do
+  test "menu dismissal replaces the open bell with current recipient notifications" do
     mention = notification_for(users(:one), body: "Dismiss from menu")
+    remaining = notification_for(users(:one), body: "Keep in menu")
+    other = notification_for(users(:two), body: "Other recipient")
+    sign_in_as users(:one)
+
+    patch dismiss_notification_path(mention), params: { source: "menu" }, as: :turbo_stream
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_select "turbo-stream[action=replace][target=notifications_menu]", count: 1 do
+      assert_select "template details#notifications_menu[open][data-unread-count='1']", count: 1
+      assert_select "template details#notifications_menu summary[aria-label='Notifications, 1 unread']"
+      assert_select "template li#bell_comment_mention_#{remaining.id}", count: 1
+      assert_select "template li#bell_comment_mention_#{mention.id}", count: 0
+      assert_select "template li#bell_comment_mention_#{other.id}", count: 0
+    end
+    assert_not_nil mention.reload.dismissed_at
+    assert_nil remaining.reload.dismissed_at
+    assert_nil other.reload.dismissed_at
+  end
+
+  test "menu dismissal removes its row when viewing the notifications inbox" do
+    mention = notification_for(users(:one), body: "Dismiss from inbox menu")
+    remaining = notification_for(users(:one), body: "Keep in inbox")
+    sign_in_as users(:one)
+
+    get notifications_path
+    assert_select "main li#comment_mention_#{mention.id}", count: 1
+    assert_select "header li#bell_comment_mention_#{mention.id}", count: 1
+
+    patch dismiss_notification_path(mention), params: { source: "menu" },
+      headers: { "HTTP_REFERER" => notifications_path }, as: :turbo_stream
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_select "turbo-stream[action=replace][target=notifications_menu]", count: 1 do
+      assert_select "template details#notifications_menu[open]", count: 1
+      assert_select "template li#bell_comment_mention_#{remaining.id}", count: 1
+      assert_select "template li#bell_comment_mention_#{mention.id}", count: 0
+    end
+    assert_select "turbo-stream[action=remove][target=comment_mention_#{mention.id}]", count: 1
+    assert_not_nil mention.reload.dismissed_at
+  end
+
+  test "menu dismissal keeps the bell open when the remaining notification is already read" do
+    mention = notification_for(users(:one), body: "Dismiss unread notification")
+    remaining = notification_for(users(:one), body: "Keep read notification")
+    remaining.update!(read_at: Time.current)
+    sign_in_as users(:one)
+
+    patch dismiss_notification_path(mention), params: { source: "menu" }, as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[action=replace][target=notifications_menu]", count: 1 do
+      assert_select "template details#notifications_menu[open][data-unread-count='0']", count: 1 do
+        assert_select "summary[aria-label='Notifications'] span[data-notifications-badge]", count: 0
+        assert_select "li#bell_comment_mention_#{remaining.id}", count: 1
+        assert_select "li#bell_comment_mention_#{mention.id}", count: 0
+      end
+    end
+    assert_not_nil mention.reload.dismissed_at
+    assert_nil remaining.reload.dismissed_at
+    assert_not_nil remaining.read_at
+  end
+
+  test "menu dismissal of the last active notification closes the bell" do
+    mention = notification_for(users(:one), body: "Last notification")
+    sign_in_as users(:one)
+
+    patch dismiss_notification_path(mention), params: { source: "menu" }, as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[action=replace][target=notifications_menu] template details#notifications_menu:not([open])[data-unread-count='0']", count: 1 do
+      assert_select "summary[aria-label='Notifications'] span[data-notifications-badge]", count: 0
+      assert_select "ol > li", count: 0
+      assert_select "p", text: "No notifications yet."
+    end
+    assert_not_nil mention.reload.dismissed_at
+  end
+
+  test "inbox dismissal returns to its page and rejects external referrers" do
+    mention = notification_for(users(:one), body: "Dismiss from inbox")
     sign_in_as users(:one)
 
     patch dismiss_notification_path(mention), headers: { "HTTP_REFERER" => threads_path }
@@ -664,6 +771,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_nil other.reload.dismissed_at
     assert_nil other.read_at
     follow_redirect!
+    assert_select "header details#notifications_menu:not([open])", count: 1
     assert_select "header summary[aria-label='Notifications'] > span", count: 0
     assert_select "header ol > li", count: 0
     assert_select "header form[action=?]", dismiss_all_notifications_path, count: 0
@@ -696,7 +804,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     mention = notification_for(users(:one), body: "Private mention")
     get notifications_path
     assert_redirected_to new_session_path
-    get open_notification_path(mention)
+    post open_notification_path(mention)
     assert_redirected_to new_session_path
     patch dismiss_notification_path(mention)
     assert_redirected_to new_session_path
@@ -706,9 +814,11 @@ class MentionsTest < ActionDispatch::IntegrationTest
     sign_in_as users(:two)
     get notifications_path
     assert_select "li#comment_mention_#{mention.id}", 0
-    get open_notification_path(mention)
+    post open_notification_path(mention)
     assert_response :not_found
     patch dismiss_notification_path(mention)
+    assert_response :not_found
+    patch dismiss_notification_path(mention), params: { source: "menu" }, as: :turbo_stream
     assert_response :not_found
     patch dismiss_all_notifications_path
     assert_redirected_to notifications_path

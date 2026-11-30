@@ -203,12 +203,27 @@ function popupHarness(
     addEventListener: (name, listener) => { listeners[name] = listener },
     setAttribute(name, value) { this[name] = value },
     removeAttribute(name) { delete this[name] },
-    contains: () => true
+    contains: (target) => target === editorContent
+  }
+  const editorContent = {}
+  const submit = {}
+  const form = {
+    addEventListener(name, listener, capture) {
+      if (name === "keydown") {
+        assert.equal(capture, true)
+        listeners.formKeydown = listener
+      }
+    },
+    removeEventListener() {}
+  }
+  listeners.keydown = (event) => {
+    event.target ??= editorContent
+    listeners.formKeydown(event)
   }
   const window = {
     innerWidth: 320, innerHeight: viewportHeight,
     getSelection: () => ({
-      rangeCount: 1, isCollapsed: true, anchorNode: {},
+      rangeCount: 1, isCollapsed: true, anchorNode: editorContent,
       getRangeAt: () => ({ getBoundingClientRect: () => caretRect })
     }),
     addEventListener: (name, listener) => { listeners[name] = listener },
@@ -222,7 +237,7 @@ function popupHarness(
   extension.editorElement = {
     dataset: { mentionUrl: "/mentions" },
     focus() {},
-    closest: () => ({ addEventListener() {}, removeEventListener() {} })
+    closest: () => form
   }
   const editor = {
     getRootElement: () => root,
@@ -233,7 +248,7 @@ function popupHarness(
   }
   extension.defineExtension = (configuration) => configuration
   extension.lexicalExtension.register(editor)
-  return { listeners, context, menu, caretRect, root }
+  return { listeners, context, menu, caretRect, root, editorContent, submit }
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
@@ -272,6 +287,61 @@ test("arrow keys navigate announced suggestions and Enter selects the active ide
   assert.equal(root["aria-activedescendant"], undefined)
 })
 
+test("Space selects the active suggestion", async () => {
+  const { listeners, menu, root } = popupHarness(async () => ({
+    ok: true, json: async () => [
+      { id: 1, handle: "ali", name: "First" },
+      { id: 2, handle: "ali", name: "Second" }
+    ]
+  }))
+  let selected
+  nodes.text.splitText = () => [{ replace: (node) => { selected = node } }]
+  listeners.update()
+  await flush()
+  listeners.keydown({ key: "ArrowDown", preventDefault() {} })
+  const space = { key: " ", preventDefault() { this.prevented = true } }
+  listeners.keydown(space)
+  assert.equal(space.prevented, true)
+  assert.equal(selected.userId, 2)
+  assert.equal(menu.classList.contains("hidden"), true)
+  assert.equal(root["aria-expanded"], "false")
+  assert.equal(root["aria-activedescendant"], undefined)
+})
+
+test("Tab and Shift+Tab leave focus navigation untouched while suggestions load or display", async () => {
+  let resolve
+  const { listeners, menu, root, caretRect, editorContent, submit } =
+    popupHarness(() => new Promise((done) => { resolve = done }))
+  function assertNavigationUntouched() {
+    for (const target of [editorContent, submit]) {
+      for (const shiftKey of [false, true]) {
+        const event = {
+          key: "Tab", shiftKey, target,
+          preventDefault() { this.prevented = true },
+          stopPropagation() { this.stopped = true }
+        }
+        listeners.keydown(event)
+        assert.equal(event.prevented, undefined)
+        assert.equal(event.stopped, undefined)
+      }
+    }
+  }
+  assertNavigationUntouched()
+  listeners.update()
+  assertNavigationUntouched()
+  resolve({ ok: true, json: async () => [{ id: 1, handle: "ali", name: "First" }] })
+  await flush()
+  assert.equal(menu.classList.contains("hidden"), false)
+  const active = root["aria-activedescendant"]
+  assertNavigationUntouched()
+  assert.equal(root["aria-activedescendant"], active)
+  caretRect.top = -100
+  caretRect.bottom = -80
+  listeners.scroll()
+  assert.equal(menu.classList.contains("hidden"), true)
+  assertNavigationUntouched()
+})
+
 test("composition keydowns leave the visible suggestion menu untouched", async () => {
   const { listeners, menu, root } = popupHarness(async () => ({
     ok: true, json: async () => [
@@ -283,7 +353,7 @@ test("composition keydowns leave the visible suggestion menu untouched", async (
   nodes.text.splitText = () => [{ replace: () => { selected = true } }]
   listeners.update()
   await flush()
-  for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
+  for (const key of ["ArrowDown", "ArrowUp", "Enter", "Tab", " ", "Escape"]) {
     const event = { key, isComposing: true, preventDefault() { this.prevented = true } }
     listeners.keydown(event)
     assert.equal(event.prevented, undefined)
@@ -291,10 +361,12 @@ test("composition keydowns leave the visible suggestion menu untouched", async (
     assert.equal(menu.classList.contains("hidden"), false)
     assert.equal(selected, false)
   }
-  const fallback = { key: "Enter", keyCode: 229, preventDefault() { this.prevented = true } }
-  listeners.keydown(fallback)
-  assert.equal(fallback.prevented, undefined)
-  assert.equal(selected, false)
+  for (const key of ["ArrowDown", "ArrowUp", "Enter", "Tab", " "]) {
+    const fallback = { key, keyCode: 229, preventDefault() { this.prevented = true } }
+    listeners.keydown(fallback)
+    assert.equal(fallback.prevented, undefined)
+    assert.equal(selected, false)
+  }
   listeners.keydown({ key: "ArrowDown", preventDefault() {} })
   assert.equal(root["aria-activedescendant"], menu.children[1].id)
 })
