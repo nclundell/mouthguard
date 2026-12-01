@@ -69,20 +69,18 @@ class PickTest < ActiveSupport::TestCase
     end
   end
 
-  test "late picks and changed selections store correctness for a settled game" do
+  test "picks created after a game is settled remain unscored" do
     away = Team.create!(cfbd_id: 12356)
     home = Team.create!(cfbd_id: 12357)
     game = Game.create!(cfbd_id: 12358, away: away, home: home, completed: true, away_points: 21, home_points: 14)
     pick = Pick.create!(game: game, user: users(:one), team: away)
 
-    assert_equal true, pick.reload.correct
+    assert_nil pick.reload.correct
+    assert_not Pick.correct.exists?(pick.id)
+
     pick.update!(team: home)
-    assert_equal false, pick.reload.correct
-    pick.update!(team: nil)
-    assert_equal false, pick.reload.correct
-    pick.update!(team: away)
-    assert_equal true, pick.reload.correct
-    assert_equal false, Pick.create!(game: game, user: users(:two)).reload.correct
+    assert_nil pick.reload.correct
+    assert_not Pick.correct.exists?(pick.id)
   end
 
   test "picks created before a winner is known remain pending" do

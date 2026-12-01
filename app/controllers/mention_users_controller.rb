@@ -13,7 +13,7 @@ class MentionUsersController < ApplicationController
 
   def suggestions(users)
     users.map do |user|
-      { id: user.id, handle: user.mention_handle, name: user.name,
+      { id: user.id, handle: user.mention_handle, name: user.mention_name,
         avatar_url: (url_for(user.avatar) if user.avatar.attached?) }
     end
   end

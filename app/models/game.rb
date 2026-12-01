@@ -20,7 +20,7 @@ class Game < ApplicationRecord
   def open?
     start.nil? || start > Time.current
   end
-  
+
   def locked?
     start.present? && start <= Time.current
   end

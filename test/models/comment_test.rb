@@ -17,7 +17,7 @@ class CommentTest < ActiveSupport::TestCase
     assert_equal "comments_feed", streams.first["target"]
     entry = streams.first.at_css("template li#comment_#{comment.id}[data-comment-id='#{comment.id}']")
     assert_equal "Welcome everyone!", entry.at_css(".break-words").text.strip
-    assert_equal comment.user.email_address, entry.at_css(".font-semibold").text
+    assert_equal "Player", entry.at_css(".font-semibold").text
     assert_equal comment.created_at.iso8601, entry.at_css("time")["datetime"]
   end
 
@@ -80,7 +80,7 @@ class CommentTest < ActiveSupport::TestCase
 
     assert_equal Current.season, general.reload.season
     assert_equal Current.season, game_comment.reload.season
-    assert_equal [general, game_comment], Comment.current.order(:id).to_a
+    assert_equal [ general, game_comment ], Comment.current.order(:id).to_a
   end
 
   test "live general feed excludes older and unseasoned comments from entries and pagination" do

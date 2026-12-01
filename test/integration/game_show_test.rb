@@ -8,8 +8,8 @@ class GameShowTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_response :success
-    assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", count: 2 do |sources|
-      assert_equal [ game.to_gid_param, "game_comments_#{game.id}" ],
+    assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", count: 3 do |sources|
+      assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), game.to_gid_param, "game_comments_#{game.id}" ],
                    sources.map { |source| Turbo.signed_stream_verifier.verified(source["signed-stream-name"]) }
     end
     assert_select "[data-picks-layout] > [data-game-content][class~='min-w-0']:nth-child(2)" do

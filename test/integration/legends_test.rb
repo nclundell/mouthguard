@@ -17,11 +17,11 @@ class LegendsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "main h1", text: "Legends", count: 1
     assert_select "main article", count: 3 do |cards|
-      assert_equal [ "Captain Alex", "Zoe", "Bea" ], cards.map { |card| card.at_css("h2").text.strip }
+      assert_equal [ "Alex", "Zoe", "Bea" ], cards.map { |card| card.at_css("h2").text.strip }
       assert_equal [ "2", "2", "1" ], cards.map { |card| card.at_css("[data-wins]").text.strip }
       assert_equal [ "2022, 2024", "2021, 2023", "2020" ], cards.map { |card| card.at_css("[data-seasons]").text.strip }
     end
-    assert_select "main article:first-of-type img[alt='Avatar for Captain Alex']", count: 1
+    assert_select "main article:first-of-type img[alt='Avatar for Alex']", count: 1
     assert_select "main article:nth-of-type(2) svg[aria-hidden=true]", count: 2
     assert_select "main article svg[data-icon=mouthguard]", count: 0
     assert_select "main article", count: 3 do |cards|
@@ -98,6 +98,18 @@ class LegendsTest < ActionDispatch::IntegrationTest
     assert_select "main article h2", text: "Dana"
     assert_select "main article h2", text: "Unknown winner"
     assert_select "main article img", count: 0
+  end
+
+  test "blank winner name falls back to associated user's name" do
+    user = users(:one)
+    user.update!(display_name: "Captain Dana")
+    Legend.create!(name: " ", user: user)
+    sign_in_as users(:two)
+
+    get legends_path
+
+    assert_response :success
+    assert_select "main article h2", text: "Captain Dana", count: 1
   end
 
   test "empty hall of fame has a helpful message" do

@@ -222,7 +222,7 @@ class CommentsStylesTest < ActiveSupport::TestCase
 
     assert_match(/min-height: min-content;/, panel)
     assert_match(/flex: 1 1 0;[^}]*min-height: 12rem;[^}]*overflow-y: auto;/m, feed)
-    ["body.threads-layout section.threads-comments", "body.game-show-layout section.game-chat"].each do |selector|
+    [ "body.threads-layout section.threads-comments", "body.game-show-layout section.game-chat" ].each do |selector|
       rule = mobile.match(/#{Regexp.escape(selector)} \{([^}]*)\}/)[1]
       assert_no_match(/min-height:\s*0;/, rule)
       assert_match(/flex: 1 1 auto;[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: visible;/m, rule)

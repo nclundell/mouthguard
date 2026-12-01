@@ -31,9 +31,9 @@ class GamesController < ApplicationController
     @game.picks.includes(:user).order(:id).each do |pick|
       side = if pick.team_id == @game.away_id && @game.away_id.present?
                :away
-             elsif pick.team_id == @game.home_id && @game.home_id.present?
+      elsif pick.team_id == @game.home_id && @game.home_id.present?
                :home
-             end
+      end
       @pick_names_by_side[side] << (pick.user&.name.presence || "Player") if side && pick.user
     end
   end

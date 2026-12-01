@@ -9,10 +9,10 @@ class DashboardController < ApplicationController
                      @games.reverse.find { |game| game.completed? || game.status == "completed" }
     @scoreboard_context = if @featured_game&.completed? || @featured_game&.status == "completed"
                             "Latest results"
-                          elsif @featured_game&.start && @featured_game.start <= now
+    elsif @featured_game&.start && @featured_game.start <= now
                             "Live now · following the first kickoff"
-                          else
+    else
                             "Next up · your bowl season at a glance"
-                          end
+    end
   end
 end

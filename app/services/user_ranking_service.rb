@@ -8,9 +8,9 @@ class UserRankingService
                         .where(completed: [ false, nil ])
                         .where("status IS NULL OR status != ?", "completed").pluck(:id)
     picks = Pick.where(game_id: open_game_ids).pluck(:user_id, :game_id, :team_id)
-                .to_h { |user_id, game_id, team_id| [[user_id, game_id], team_id] }
+                .to_h { |user_id, game_id, team_id| [ [ user_id, game_id ], team_id ] }
 
-    sorted = users.sort_by { |user| [-points.fetch(user.id, 0), name_for(user).downcase, user.id] }
+    sorted = users.sort_by { |user| [ -points.fetch(user.id, 0), name_for(user).downcase, user.id ] }
     leader = sorted.first
     leader_points = leader && points.fetch(leader.id, 0)
     previous_points = nil
@@ -21,8 +21,8 @@ class UserRankingService
       rank = index + 1 unless score == previous_points
       previous_points = score
       differences = open_game_ids.count do |game_id|
-        team_id = picks[[user.id, game_id]]
-        team_id && team_id != picks[[leader.id, game_id]]
+        team_id = picks[[ user.id, game_id ]]
+        team_id && team_id != picks[[ leader.id, game_id ]]
       end
       Row.new(user: user, name: name_for(user), points: score, rank: rank,
               can_win: rank == 1 || score + differences > leader_points)

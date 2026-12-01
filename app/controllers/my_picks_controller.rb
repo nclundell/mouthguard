@@ -6,7 +6,7 @@ class MyPicksController < ApplicationController
   end
 
   def update
-    pick = Current.user.picks.open.find(params[:id])
+    pick = Current.user.picks.open.merge(Game.current).find(params[:id])
 
     if pick.update(team_id: params[:team_id])
       redirect_to my_picks_path

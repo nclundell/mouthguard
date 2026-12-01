@@ -20,8 +20,8 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_select "main h1", text: "Trash Talk", count: 1
     assert_select "#comments > .comments-header > h1#comments-heading[class='text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100']", text: "Trash Talk", count: 1
     assert_select "section[data-comments] [data-comment-id]" do |items|
-      assert_equal [older.id, newer.id].map(&:to_s), items.map { |item| item["data-comment-id"] }
-      assert_equal [older, newer].map { |entry| "comment_#{entry.id}" }, items.map { |item| item["id"] }
+      assert_equal [ older.id, newer.id ].map(&:to_s), items.map { |item| item["data-comment-id"] }
+      assert_equal [ older, newer ].map { |entry| "comment_#{entry.id}" }, items.map { |item| item["id"] }
     end
     assert_select "section[data-comments] ol#comments_list > li", count: 2
     assert_select "#comments_list > li > hr", count: 2
@@ -45,11 +45,11 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_match %r{\A/assets/comment_image_preview-[^"]+\.js\z}, importmap.fetch("imports").fetch("comment_image_preview")
     assert_select "section.threads-comments[data-comments] #comments_feed.threads-feed + form.threads-composer", count: 1
     assert_select "#comments_feed.threads-feed > ol#comments_list.threads-list > li" do |items|
-      assert_equal [older.id, newer.id].map(&:to_s), items.map { |item| item["data-comment-id"] }
+      assert_equal [ older.id, newer.id ].map(&:to_s), items.map { |item| item["data-comment-id"] }
     end
     assert_select "section[data-comments] time[datetime]", count: 2
     assert_select "li#comment_#{older.id} time[datetime='#{older.created_at.iso8601}']", text: /\A(?:about )?2 hours ago\z/
-    assert_select "section[data-comments]", text: /one@example.com|two@example.com/
+    assert_select "#comments_list > li .font-semibold", text: "Player", count: 2
   end
 
   test "Threads and game comments share a full-width hero-style header" do
@@ -108,7 +108,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     get threads_path(page: 2)
 
     assert_select "section[data-comments] [data-comment-id]" do |items|
-      assert_equal [current.id.to_s], items.map { |item| item["data-comment-id"] }
+      assert_equal [ current.id.to_s ], items.map { |item| item["data-comment-id"] }
     end
     assert_select "section[data-comments] a", text: "Older", count: 0
   end
@@ -125,7 +125,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_select "section[data-comments] [data-comment-id]" do |items|
-      assert_equal [current.id.to_s], items.map { |item| item["data-comment-id"] }
+      assert_equal [ current.id.to_s ], items.map { |item| item["data-comment-id"] }
     end
   end
 
@@ -533,7 +533,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_select "turbo-stream template section#comments [data-comment-id]" do |items|
-      assert_equal [current.id.to_s], items.map { |item| item["data-comment-id"] }
+      assert_equal [ current.id.to_s ], items.map { |item| item["data-comment-id"] }
     end
   end
 
@@ -551,7 +551,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_select "turbo-stream[action=replace][target=comments] template section#comments[data-controller='threads-order']" do
       assert_select "[data-comment-id]" do |items|
-        assert_equal [existing.id.to_s, newer.id.to_s], items.map { |item| item["data-comment-id"] }
+        assert_equal [ existing.id.to_s, newer.id.to_s ], items.map { |item| item["data-comment-id"] }
       end
       assert_select "[data-comment-id=?]", old.id.to_s, count: 0
       assert_select "[role=alert]", text: /Body can't be blank/
@@ -729,7 +729,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "section[data-comments] [data-comment-id]" do |items|
-      assert_equal [comments.first.id.to_s], items.map { |item| item["data-comment-id"] }
+      assert_equal [ comments.first.id.to_s ], items.map { |item| item["data-comment-id"] }
     end
     assert_select "section[data-comments]", text: /No comments yet/, count: 0
     assert_select "section[data-comments] a[href=?]", game_path(game, anchor: "comments"), text: "Newer"

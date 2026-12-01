@@ -21,10 +21,10 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     pick(charlie, game(season: Current.season - 1, start: 1.day.ago), correct: true)
 
     rows = UserRankingService.rank_users
-    assert_equal [alice, bob, charlie], rows.map(&:user)
-    assert_equal [1, 1, 3], rows.map(&:rank)
-    assert_equal [1, 1, 0], rows.map(&:points)
-    assert_equal [true, true, false], rows.map(&:can_win)
+    assert_equal [ alice, bob, charlie ], rows.map(&:user)
+    assert_equal [ 1, 1, 3 ], rows.map(&:rank)
+    assert_equal [ 1, 1, 0 ], rows.map(&:points)
+    assert_equal [ true, true, false ], rows.map(&:can_win)
   end
 
   test "only selected differing picks in open current games give a chance to pass the leader" do
@@ -39,7 +39,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     future = game(start: nil)
     past = game(start: 1.day.ago)
     old = game(season: Current.season - 1)
-    [future, past, old].each { |match| match.update_columns(home_id: home.id, away_id: away.id) }
+    [ future, past, old ].each { |match| match.update_columns(home_id: home.id, away_id: away.id) }
     # A missing leader pick is safe and a selected challenger pick can still earn a point.
     pick(challenger, future, team_id: home.id)
     pick(challenger, past, team_id: home.id)

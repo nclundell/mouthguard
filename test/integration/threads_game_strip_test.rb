@@ -22,7 +22,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     assert_select "main > section#comments > .comments-header > h1#comments-heading", text: "Trash Talk", count: 1
     assert_select "section[aria-labelledby=threads-games-heading] > div.overflow-x-clip > div.overflow-x-auto" do
       assert_select "a[data-game-status]" do |cards|
-        assert_equal [live, upcoming, unscheduled, status_completed, completed].map { |game| game_path(game) },
+        assert_equal [ live, upcoming, unscheduled, status_completed, completed ].map { |game| game_path(game) },
                      cards.map { |card| card["href"] }
         assert_equal %w[live upcoming upcoming final final], cards.map { |card| card["data-game-status"] }
       end
@@ -31,7 +31,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?][data-game-status=live].bg-pine-100 span.font-bold.text-pine-700", game_path(live), text: "0 comments"
     assert_select "a[href=?][data-game-status=upcoming].bg-white span", game_path(upcoming), text: "1 comment"
     assert_select "a[href=?][data-game-status=upcoming] span", game_path(unscheduled), text: "0 comments"
-    [completed, status_completed].each do |game|
+    [ completed, status_completed ].each do |game|
       assert_select "a[href=?][data-game-status=final].border-neutral-300.bg-white:not(.opacity-60)",
         game_path(game) do
         assert_select "h3.text-pine-950", text: game.notes
@@ -51,7 +51,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     get threads_path
 
     assert_select "[aria-label='Season games'] > a" do |cards|
-      assert_equal [live, upcoming, tied, tbd, *finals].map { |game| game_path(game) },
+      assert_equal [ live, upcoming, tied, tbd, *finals ].map { |game| game_path(game) },
                    cards.map { |card| card["href"] }
     end
   end
@@ -66,8 +66,8 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     get threads_path
 
     assert_select "[aria-label='Season games'] > a" do |cards|
-      assert_equal [earlier, later, upcoming, final].map { |game| game_path(game) }, cards.map { |card| card["href"] }
-      assert_equal [game_path(earlier)], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
+      assert_equal [ earlier, later, upcoming, final ].map { |game| game_path(game) }, cards.map { |card| card["href"] }
+      assert_equal [ game_path(earlier) ], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
     end
   end
 
@@ -82,7 +82,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
 
     assert_select "[aria-label='Season games'] > a" do |cards|
       assert_equal game_path(upcoming), cards.first["href"]
-      assert_equal [game_path(recent)], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
+      assert_equal [ game_path(recent) ], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
       assert_includes cards.map { |card| card["href"] }, game_path(old)
     end
   end
@@ -104,8 +104,8 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
 
     get threads_path
 
-    assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", count: 2 do |sources|
-      assert_equal %w[threads_games threads_comments],
+    assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", count: 3 do |sources|
+      assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), "threads_games", "threads_comments" ],
                    sources.map { |source| Turbo.signed_stream_verifier.verified(source["signed-stream-name"]) }
     end
     assert_select "[aria-label='Season games'] > a#threads_game_#{game.id}[data-game-status=live][href=?]", game_path(game)

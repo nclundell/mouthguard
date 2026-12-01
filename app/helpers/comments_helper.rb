@@ -12,7 +12,7 @@ module CommentsHelper
       span.remove_attribute("data-comment-mention-id")
       next unless user && span.text == "@#{user.mention_handle}" && span.element_children.empty?
 
-      span.content = user.name
+      span.content = user.mention_name
     end
     fragment.css("a[href]").each do |link|
       url = link["href"]

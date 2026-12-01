@@ -70,6 +70,36 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_nil response.parsed_body.sole.fetch("avatar_url")
   end
 
+  test "unnamed users use their handle in suggestions, selected mentions, and recovery" do
+    target = users(:two)
+    target.update!(display_name: nil, first_name: nil, last_name: nil)
+    sign_in_as users(:one)
+
+    get mention_users_path(q: "two"), as: :json
+    assert_response :success
+    assert_equal({ "id" => target.id, "handle" => "two", "name" => "two", "avatar_url" => nil },
+      response.parsed_body.sole)
+
+    post comments_path, params: { comment: {
+      body: "<p>@two @two</p>", mention_user_ids: [ target.id ], mention_occurrences: [ 1 ]
+    } }
+    assert_redirected_to threads_path
+    comment = Comment.last
+    assert_equal [ target ], comment.mentioned_users.to_a
+    get threads_path
+    fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
+    assert_equal "@two two", fragment.text.strip
+    assert_equal [ "two" ], fragment.css("strong.font-semibold").map(&:text)
+
+    post comments_path, params: { comment: {
+      body: "<p>@two @two</p><img src='https://example.com/invalid.png'>",
+      mention_user_ids: [ target.id ], mention_occurrences: [ 1 ]
+    } }, as: :turbo_stream
+    assert_response :unprocessable_entity
+    assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
+      [ { id: target.id, handle: "two", name: "two", occurrence: 1 } ].to_json
+  end
+
   test "duplicate handles retain distinct selected identities and do not leak email" do
     duplicate = User.create!(email_address: "one@different.test", password: "password", display_name: "Other One")
     sign_in_as users(:two)
@@ -96,7 +126,10 @@ class MentionsTest < ActionDispatch::IntegrationTest
     post comments_path, params: { comment: { body: "<p>Hi @#{target.mention_handle}!</p>", mention_user_ids: [ target.id ] } }
     assert_equal [ target ], Comment.last.mentioned_users.to_a
     get threads_path
-    assert_select "li#comment_#{Comment.last.id} .lexxy-content", text: /Hi #{Regexp.escape(target.name)}!/
+    fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{Comment.last.id} .lexxy-content")
+    assert_equal "Hi #{target.mention_name}!", fragment.text.strip
+    assert_equal [ target.mention_name ], fragment.css("strong.font-semibold").map(&:text)
+    assert_not_includes fragment.text, target.email_address
     assert_select "li#comment_#{Comment.last.id} .lexxy-content", text: /@#{target.mention_handle}/, count: 0
     mention = Comment.last.comment_mentions.sole
     assert_nil mention.read_at
@@ -137,7 +170,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to threads_path
     assert_equal [ first, second ].sort_by(&:id), Comment.last.mentioned_users.sort_by(&:id)
-    assert_equal "#{first.name} #{second.name}", Comment.last.body.to_plain_text.strip
+    assert_equal "#{first.mention_name} #{second.mention_name}",
+      Nokogiri::HTML.fragment(Comment.last.body.body.to_html).text.strip
   end
 
   test "invalid selected ID does not shift a later selected occurrence" do
@@ -236,7 +270,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     comment = Comment.last
     assert_equal [ target ], comment.mentioned_users.to_a
     assert_equal 1, comment.body.to_plain_text.scan("@two").size
-    assert_includes comment.body.to_plain_text, target.name
+    assert_includes comment.body.to_plain_text, target.mention_name
 
     get threads_path
     assert_select "li#comment_#{comment.id} .lexxy-content" do
@@ -244,7 +278,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
       assert_select "[data-comment-mention-id]", count: 0
     end
     fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
-    assert_equal "@two#{target.name}", fragment.text.strip
+    assert_equal "@two#{target.mention_name}", fragment.text.strip
   end
 
   test "missing occurrence metadata retains the marked position on validation failure" do
@@ -257,7 +291,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
-      [ { id: target.id, handle: "two", name: target.name, occurrence: 1 } ].to_json
+      [ { id: target.id, handle: "two", name: target.mention_name, occurrence: 1 } ].to_json
   end
 
   test "ambiguous repeated markers without occurrence metadata do not select a guessed position" do
@@ -289,24 +323,24 @@ class MentionsTest < ActionDispatch::IntegrationTest
     comment = Comment.last
     assert_equal [ target ], comment.mentioned_users.to_a
     assert_equal 2, comment.body.to_plain_text.scan("@two").size
-    assert_includes comment.body.to_plain_text, target.name
+    assert_includes comment.body.to_plain_text, target.mention_name
     saved = Nokogiri::HTML.fragment(comment.reload.body.body.to_html)
-    assert_equal [ target.name ], saved.css("strong.font-semibold").map(&:text)
+    assert_equal [ target.mention_name ], saved.css("strong.font-semibold").map(&:text)
     assert_equal 2, saved.text.scan("@two").size
     feed = streams.sole.at_css("template #comments_feed")
-    assert_includes feed.at_css("li#comment_#{comment.id}").text, target.name
-    assert_equal [ target.name ], feed.css("li#comment_#{comment.id} .lexxy-content strong.font-semibold").map(&:text)
+    assert_includes feed.at_css("li#comment_#{comment.id}").text, target.mention_name
+    assert_equal [ target.mention_name ], feed.css("li#comment_#{comment.id} .lexxy-content strong.font-semibold").map(&:text)
     get threads_path
     assert_select "li#comment_#{comment.id} .lexxy-content" do
       assert_select "br", count: 1
       assert_select "p", count: 2
       assert_select "span[data-comment-mention-id]", count: 0
-      assert_select "strong.font-semibold", text: target.name, count: 1
+      assert_select "strong.font-semibold", text: target.mention_name, count: 1
     end
     fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
     assert_equal 2, fragment.text.scan("@two").size
     assert_equal 2, fragment.xpath(".//text()[not(ancestor::strong)]").map(&:text).join.scan("@two").size
-    assert_includes fragment.text, target.name
+    assert_includes fragment.text, target.mention_name
     assert_not_includes fragment.to_html, "<Two>"
   end
 
@@ -321,7 +355,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
 
     assert_equal [ target ], Comment.last.mentioned_users.to_a
     get threads_path
-    assert_select "li#comment_#{Comment.last.id} .lexxy-content", text: /@two #{Regexp.escape(target.name)}/
+    fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{Comment.last.id} .lexxy-content")
+    assert_equal "@two #{target.mention_name}", fragment.text.strip
     assert_select "li#comment_#{Comment.last.id} .lexxy-content [data-comment-mention-id]", count: 0
   end
 
@@ -337,7 +372,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
       comment = Comment.last
       assert_equal [ target ], comment.mentioned_users.to_a
       get threads_path
-      assert_select "li#comment_#{comment.id} .lexxy-content", text: /#{Regexp.escape(target.name)}/
+      fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
+      assert_includes fragment.text, target.mention_name
       assert_select "li#comment_#{comment.id} .lexxy-content", text: /@two/, count: 0
       assert_select "li#comment_#{comment.id} .lexxy-content [data-comment-mention-id]", count: 0
     end
@@ -366,7 +402,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     post comments_path, params: { comment: { body: body, mention_user_ids: [ target.id ] } }, as: :turbo_stream
     assert_response :unprocessable_entity
     assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
-      [ { id: target.id, handle: target.mention_handle, name: target.name, occurrence: 0 } ].to_json
+      [ { id: target.id, handle: target.mention_handle, name: target.mention_name, occurrence: 0 } ].to_json
 
     post comments_path, params: { comment: { body: "<p>Hello @two</p>",
       mention_user_ids: [ target.id ], mention_occurrences: [ 0 ] } }
@@ -382,8 +418,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
       mention_user_ids: [ users(:two).id, duplicate.id ], mention_occurrences: [ 0, 1 ] } }, as: :turbo_stream
     assert_response :unprocessable_entity
     assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
-      [ { id: users(:two).id, handle: "two", name: users(:two).name, occurrence: 0 },
-        { id: duplicate.id, handle: "two", name: duplicate.name, occurrence: 1 } ].to_json
+      [ { id: users(:two).id, handle: "two", name: users(:two).mention_name, occurrence: 0 },
+        { id: duplicate.id, handle: "two", name: duplicate.mention_name, occurrence: 1 } ].to_json
 
     post comments_path, params: { comment: { body: "<p>@two</p>",
       mention_user_ids: [ duplicate.id ], mention_occurrences: [ 0 ] } }
@@ -399,8 +435,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
       mention_user_ids: [ target.id, target.id ], mention_occurrences: [ 0, 1 ] } }, as: :turbo_stream
     assert_response :unprocessable_entity
     assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
-      [ { id: target.id, handle: "two", name: target.name, occurrence: 0 },
-        { id: target.id, handle: "two", name: target.name, occurrence: 1 } ].to_json
+      [ { id: target.id, handle: "two", name: target.mention_name, occurrence: 0 },
+        { id: target.id, handle: "two", name: target.mention_name, occurrence: 1 } ].to_json
 
     post comments_path, params: { comment: { body: "<p>Hello</p><p>@two and @two and @two</p>",
       mention_user_ids: [ target.id, target.id ], mention_occurrences: [ 0, 1 ] } }
@@ -409,7 +445,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_equal [ target ], comment.mentioned_users.to_a
     get threads_path
     fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
-    assert_equal [ target.name, target.name ], fragment.css("strong.font-semibold").map(&:text)
+    assert_equal [ target.mention_name, target.mention_name ], fragment.css("strong.font-semibold").map(&:text)
     assert_equal 1, fragment.xpath(".//text()[not(ancestor::strong)]").map(&:text).join.scan("@two").size
   end
 
@@ -598,7 +634,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     get notifications_path
     assert_select "li#comment_mention_#{mention.id}", text: /Archived season — comment unavailable/
     assert_select "form[action=?]", open_notification_path(mention), count: 0
-    assert_select "form[action=?]", dismiss_notification_path(mention), count: 1
+    assert_select "main li#comment_mention_#{mention.id} form[action=?]", dismiss_notification_path(mention), count: 1
     assert_select "header summary[aria-label='Notifications, 1 unread'] > span[aria-hidden=true]", text: "1", count: 1
     assert_select "header li#bell_comment_mention_#{mention.id}", text: /Archived season — comment unavailable/
     assert_select "header li#bell_comment_mention_#{mention.id} form[action=?]", open_notification_path(mention), count: 0

@@ -32,7 +32,7 @@ class CommentMentionSubmission
         next unless index && index >= 0 && index < matches.size && used_occurrences.add?(index)
 
         @comment.comment_mentions.build(user: users[id]) unless @comment.comment_mentions.any? { |mention| mention.user_id == id }
-        @comment.mention_recovery << { id: id, handle: handle, name: users[id].name, occurrence: index }
+        @comment.mention_recovery << { id: id, handle: handle, name: users[id].mention_name, occurrence: index }
       end
     end
     replace_selected_mentions

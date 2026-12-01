@@ -2,7 +2,7 @@ require "test_helper"
 
 class NavbarBrandTest < ActionDispatch::IntegrationTest
   test "brand is plain and dashboard links appear in both navigation menus" do
-    [nil, users(:one)].each do |user|
+    [ nil, users(:one) ].each do |user|
       sign_in_as(user) if user
       get root_path
 
@@ -26,11 +26,11 @@ class NavbarBrandTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    assert_select "header > div > div:last-child > button[data-theme-toggle] + details[data-close-on-outside] > summary[aria-label='Notifications'] svg", count: 1
+    assert_select "header > div > div:last-child > button[data-theme-toggle] + turbo-cable-stream-source + details[data-close-on-outside] > summary[aria-label^='Notifications'] svg", count: 1
     assert_select "header > div > div:last-child > details[data-close-on-outside] + div" do |menu|
       assert_equal 1, menu.size
     end
-    assert_select "header summary[aria-label='Notifications'] + div[class*='inset-x-0'][class*='w-full'][class*='sm:w-80']", count: 1
+    assert_select "header summary[aria-label^='Notifications'] + div[class*='inset-x-0'][class*='w-full'][class*='sm:w-80']", count: 1
     assert_select "header nav[aria-label='Main navigation'] a", text: "Notifications", count: 0
     assert_select "header nav[aria-label='Mobile navigation'] a", text: "Notifications", count: 0
     assert_select "header a[href=?]", notifications_path, text: "View all", count: 1

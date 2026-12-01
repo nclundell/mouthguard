@@ -15,11 +15,12 @@ class DashboardTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", 1 do |sources|
-      assert_equal "dashboard_games", Turbo.signed_stream_verifier.verified(sources.first["signed-stream-name"])
+    assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", 2 do |sources|
+      assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), "dashboard_games" ],
+        sources.map { |source| Turbo.signed_stream_verifier.verified(source["signed-stream-name"]) }
     end
     assert_select "[data-controller=game-carousel] [data-game-carousel-target=track] > [data-game-carousel-target=slide]" do |slides|
-      assert_equal [older_final, final, earliest_live, recent_final, later_live, upcoming].map { |game| "game_#{game.id}" },
+      assert_equal [ older_final, final, earliest_live, recent_final, later_live, upcoming ].map { |game| "game_#{game.id}" },
                    slides.map { |slide| slide.at_css("a")["id"] }
       assert_equal [ "game_#{earliest_live.id}" ], slides.select { |slide| slide["data-featured"] == "true" }.map { |slide| slide.at_css("a")["id"] }
       assert slides.all? { |slide| slide["class"].split.include?("self-center") }
@@ -109,7 +110,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_select "[data-game-carousel-target=slide] a" do |cards|
-      assert_equal [first, second, unknown].map { |game| "game_#{game.id}" }, cards.map { |card| card["id"] }
+      assert_equal [ first, second, unknown ].map { |game| "game_#{game.id}" }, cards.map { |card| card["id"] }
     end
   end
 
@@ -165,7 +166,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "scoreboard flanks the box score with decorative theme-aware team logos" do
+  test "scoreboard centers the box score without team logos" do
     away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away", abbreviation: "AWY",
                         logos: [ "https://example.com/logos-dark/away.png", "https://example.com/logos/away.png" ])
     home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home", abbreviation: "HME",
@@ -175,23 +176,17 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "#game_#{game.id} .flex.items-center.justify-center" do |rows|
-      row = rows.first
-      assert_equal %w[IMG IMG DIV IMG IMG], row.element_children.map(&:name).map(&:upcase)
-      assert_equal %w[AWY HME], row.css("table tbody th[scope=row]").map(&:text)
-      [ [ "away", 0 ], [ "home", 3 ] ].each do |side, index|
-        normal, dark = row.element_children[index, 2]
-        assert_equal "https://example.com/logos/#{side}.png", normal["src"]
-        assert_includes normal["class"].split, "dark:hidden"
-        assert_equal "https://example.com/logos-dark/#{side}.png", dark["src"]
-        assert_includes dark["class"].split, "dark:block"
-        assert_equal "", normal["alt"]
-        assert_equal "", dark["alt"]
+    assert_select "#game_#{game.id} div.mt-3.flex.items-center.justify-center" do |rows|
+      assert_equal %w[div], rows.first.element_children.map(&:name)
+      assert_select "div.overflow-x-auto.text-center > table[aria-label='Box score']" do
+        assert_select "tbody th[scope=row]", text: "AWY"
+        assert_select "tbody th[scope=row]", text: "HME"
       end
+      assert_select "img", count: 0
     end
   end
 
-  test "scoreboard omits absent logos without placeholders" do
+  test "scoreboard centers VS without images when scores are unavailable" do
     away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away", logos: [])
     home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home",
                         logos: [ "https://example.com/logos/home.png" ])
@@ -200,10 +195,10 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "#game_#{game.id} .flex.items-center.justify-center" do |rows|
-      assert_equal %w[DIV IMG], rows.first.element_children.map(&:name).map(&:upcase)
-      assert_equal "VS", rows.first.at_css("div span").text
-      assert_equal "https://example.com/logos/home.png", rows.first.at_css("img")["src"]
+    assert_select "#game_#{game.id} div.mt-3.flex.items-center.justify-center" do |rows|
+      assert_equal %w[div], rows.first.element_children.map(&:name)
+      assert_select "div.overflow-x-auto.text-center > span", text: "VS"
+      assert_select "img", count: 0
     end
   end
 
@@ -283,17 +278,18 @@ class DashboardTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    assert_select "h1", "Dashboard"
+    assert_select "section[aria-labelledby='scoreboard-heading'] h2#scoreboard-heading", text: "Scoreboard"
+    assert_select "section[aria-labelledby='next-move-heading'] h2#next-move-heading", text: "Your next move"
     assert_select "body.bg-linear-to-b[class~='from-amber-50'][class~='to-[#f5efdf]'][class~='dark:from-neutral-900'][class~='dark:to-neutral-950']", 1
     assert_select "main.bg-linear-to-b", 0
     assert_select "body.dark\\:bg-neutral-950.dark\\:text-neutral-100"
-    assert_select "h1.dark\\:text-neutral-100", text: "Dashboard"
+    assert_select "h2#scoreboard-heading.dark\\:text-neutral-100", text: "Scoreboard"
     assert_select "header.sticky.top-0.z-30.bg-black.text-white[class~='sm:static'][class~='sm:bg-linear-to-b'][class~='sm:from-neutral-800'][class~='sm:to-black']:not(.bg-linear-to-b):not(.from-neutral-800):not(.to-black):not(.shadow-md):not([class~='shadow-black/25'])", 1
     assert_select "header.border-b", 0
     assert_select "details > div.bg-black:not(.border):not(.border-neutral-800):not(.bg-linear-to-b):not(.from-neutral-900):not(.to-black):not(.shadow-lg)"
     assert_select "header div.text-neutral-100 > svg[data-icon=mouthguard][aria-hidden=true] + span", text: "Mouthguard", count: 1
     assert_select "header div.text-neutral-100 > svg.size-8.text-amber-500[viewBox='0 0 24 24'][fill=currentColor] path[d='M2 5a2 2 0 0 1 4 0v4a6 6 0 0 0 12 0V5a2 2 0 0 1 4 0v4A10 10 0 0 1 2 9V5Z']", count: 1
-    assert_select "h1.border-pine-950.dark\\:border-pine-500", text: "Dashboard"
+    assert_select "h2#next-move-heading.dark\\:text-neutral-100", text: "Your next move"
     assert_select "head script[src*='theme']", 1
     assert_select "header [data-theme-toggle][type=button][role=switch][aria-label='Dark Mode'][title='Toggle dark mode'][aria-checked=false]", 1
     assert_select "header [data-theme-toggle].size-11:not(.w-full):not(.bg-pine-400)[class*='hover:'][class*='focus-visible:']", 1
@@ -316,9 +312,9 @@ class DashboardTest < ActionDispatch::IntegrationTest
       assert_select "summary > img", count: 0
       assert_select "summary svg[aria-hidden='true'] path[d='M6 9l6 6l6 -6']"
       assert_select "[data-theme-toggle]", 0
-      assert_select "div.absolute.w-56 > form > button.w-full.min-h-11.px-3", text: "Sign out"
+      assert_select "div.absolute.w-56 > form > button.w-full.min-h-11.px-3", text: "Sign Out"
       assert_select "form[action=?][method=post]", session_path do
-        assert_select "button", text: "Sign out"
+        assert_select "button", text: "Sign Out"
         assert_select "input[type=hidden][name=_method][value=delete]"
       end
     end
@@ -333,7 +329,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
           assert_select "nav[aria-label='Mobile navigation'] > a[href=?]", root_path, text: "Dashboard", count: 1
           assert_select "[data-theme-toggle]", 0
           assert_select "form[action=?][method=post]", session_path do
-            assert_select "button", text: "Sign out"
+            assert_select "button", text: "Sign Out"
             assert_select "input[type=hidden][name=_method][value=delete]"
           end
         end
@@ -364,7 +360,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "details.hidden.sm\\:block > summary" do
       assert_select "img:first-child.size-6.shrink-0.rounded-full.object-cover[alt=''][src*='/rails/active_storage/blobs/']", count: 1
       assert_select "svg.size-6", count: 0
-      assert_select "span.truncate", text: user.email_address
+      assert_select "span.truncate", text: "Player"
     end
     assert_select "details.sm\\:hidden > summary svg path[d='M4 6l16 0']", count: 1
   end
@@ -392,7 +388,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "header a[href=?]", new_session_path, count: 0
   end
 
-  test "account menu uses full name or email when display name is absent" do
+  test "account menu uses full name or Player when display name is absent" do
     user = users(:two)
     user.update!(first_name: "Sam", last_name: "Example")
     sign_in_as user
@@ -402,7 +398,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
     user.update!(first_name: nil, last_name: nil)
     get root_path
-    assert_select "details.hidden.sm\\:block > summary", text: /#{Regexp.escape(user.email_address)}/
+    assert_select "details.hidden.sm\\:block > summary", text: /Player/
   end
 
   test "long account names stay within the account menus" do
