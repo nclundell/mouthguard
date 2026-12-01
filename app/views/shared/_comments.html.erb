@@ -19,5 +19,4 @@
     <%= form.rich_text_area :body, aria: ( { describedby: "comment-errors", invalid: true } if comment.errors.any? ), data: { mention_url: mention_users_path, mention_recovery: (comment.mention_recovery || []).to_json }, class: "comment-composer block w-full rounded-lg border border-pine-600/40 bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100" %>
     <%= form.submit "Post comment", class: "rounded-lg bg-pine-900 px-4 py-2 font-semibold text-white hover:bg-pine-800 dark:bg-pine-700" %>
   <% end %>
-
 </section>

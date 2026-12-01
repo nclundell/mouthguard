@@ -35,17 +35,15 @@ class CommentsStylesTest < ActiveSupport::TestCase
     assert_no_match(/lexxy-toolbar|data-command=/, css)
   end
 
-  test "short mobile Threads viewports return to document scrolling so the composer is reachable" do
+  test "short mobile Threads viewports can scroll to the composer without expanding the feed" do
     css = Rails.root.join("app/assets/stylesheets/application.css").read
-    short_viewport = css.match(/@media \(max-width: 639px\) and \(max-height: 700px\) \{(.*?)\n\}/m)
+    mobile = css.match(/@media \(max-width: 639px\) \{(.*?)\n\}/m)[1]
 
-    assert short_viewport, "Expected a short mobile viewport fallback"
-    rules = short_viewport[1]
-    assert_match(/body\.threads-layout \{[^}]*height: auto;[^}]*overflow: visible;[^}]*display: block;/m, rules)
-    assert_match(/body\.threads-layout > main \{[^}]*flex: none;[^}]*display: block;/m, rules)
-    assert_match(/body\.threads-layout section\.threads-comments \{[^}]*flex: none;[^}]*display: block;[^}]*overflow: visible;/m, rules)
-    assert_match(/body\.threads-layout section\.threads-comments \.threads-feed \{[^}]*flex: none;[^}]*overflow-y: visible;/m, rules)
-    assert_no_match(/scrollbar-width:\s*none|::-webkit-scrollbar/, rules)
+    assert_match(/body\.threads-layout \{[^}]*height: 100dvh;[^}]*overflow-y: auto;[^}]*display: flex;/m, mobile)
+    assert_match(/body\.threads-layout section\.threads-comments \{[^}]*display: flex;[^}]*overflow: visible;/m, mobile)
+    assert_match(/\.threads-feed \{[^}]*flex: 1 1 0;[^}]*min-height: 12rem;[^}]*overflow-y: auto;/m, mobile)
+    assert_match(/body\.threads-layout section\.threads-comments \.threads-composer \{[^}]*flex: none;/m, mobile)
+    assert_no_match(/@media \(max-width: 639px\) and \(max-height:/, css)
   end
 
   test "Threads order controller scrolls before paint and follows growing content only near the feed bottom" do
@@ -167,45 +165,32 @@ class CommentsStylesTest < ActiveSupport::TestCase
     mobile = css.match(/@media \(max-width: 639px\) \{(.*?)\n\}/m)
 
     assert mobile, "Expected mobile-only Threads rules"
-    assert_match(/body\.threads-layout \{[^}]*height: 100dvh;[^}]*overflow: hidden;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
+    assert_match(/body\.threads-layout \{[^}]*height: 100dvh;[^}]*overflow-y: auto;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
     assert_match(/body\.threads-layout > main \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
-    assert_match(/body\.threads-layout section\.threads-comments \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile[1])
-    assert_match(/body\.threads-layout section\.threads-comments \.threads-feed \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, mobile[1])
-    assert_match(/body\.threads-layout section\.threads-comments \.threads-feed \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/m, mobile[1])
-    assert_match(/body\.threads-layout section\.threads-comments \.threads-feed::-webkit-scrollbar \{\s*display: none;\s*\}/, mobile[1])
+    assert_match(/body\.threads-layout section\.threads-comments \{[^}]*flex: 1 1 auto;[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: visible;/m, mobile[1])
     assert_match(/body\.threads-layout section\.threads-comments \.threads-composer \{[^}]*flex: none;/m, mobile[1])
     assert_no_match(/section\.threads-comments \{[^}]*margin-bottom: calc\(11rem/m, mobile[1])
     assert_no_match(/section\.threads-comments \.threads-composer \{[^}]*position: fixed;/m, mobile[1])
-    assert_includes mobile[1], "env(safe-area-inset-bottom, 0px)"
+    assert_no_match(/margin-bottom:/, mobile[1].match(/section:is\(\.threads-comments, \.game-chat\) \{([^}]*)\}/)[1])
+    assert_match(/body:is\(\.threads-layout, \.game-show-layout\) > main \{\s*padding-bottom: max\(0\.75rem, env\(safe-area-inset-bottom, 0px\)\);\s*\}/, mobile[1])
     assert_no_match(/flex-direction:\s*column-reverse/, css)
   end
 
-  test "normal-height mobile game show scrolls when hero or composer exceeds the available chat space" do
+  test "mobile game show keeps the hero and composer reachable with an internally scrolling feed at all heights" do
     css = Rails.root.join("app/assets/stylesheets/application.css").read
     mobile = css.match(/@media \(max-width: 639px\) \{(.*?)\n\}/m)[1]
-    short = css.match(/@media \(max-width: 639px\) and \(max-height: 700px\) \{(.*?)\n\}/m)[1]
 
     assert_match(/body\.game-show-layout \{[^}]*height: 100dvh;[^}]*overflow-y: auto;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile)
     assert_match(/body\.game-show-layout > header \{[^}]*flex: none;/m, mobile)
-    assert_match(/body\.game-show-layout > main \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow: visible;[^}]*display: flex;[^}]*flex-direction: column;[^}]*env\(safe-area-inset-bottom, 0px\)/m, mobile)
+    assert_match(/body\.game-show-layout > main \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow: visible;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile)
     assert_match(/body\.game-show-layout \[data-picks-layout\] \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;[^}]*align-items: stretch;/m, mobile)
     assert_match(/body\.game-show-layout \[data-game-content\] \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;/m, mobile)
     assert_match(/body\.game-show-layout \[data-game-content\] > section\[id\^="game_hero_"\] \{[^}]*flex: none;/m, mobile)
     panel = mobile.match(/body\.game-show-layout section\.game-chat \{([^}]*)\}/)[1]
-    feed = mobile.match(/section\.game-chat \.threads-feed \{([^}]*)\}/)[1]
-    assert_match(/flex: 1 1 auto;[^}]*min-height: 0;[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: visible;/m, panel)
-    assert_match(/flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;/m, feed)
-    assert_no_match(/contain: size;/, feed)
-    assert_match(/section\.game-chat \.threads-feed \{[^}]*overflow-y: auto;[^}]*scrollbar-width: none;/m, mobile)
-    assert_match(/section\.game-chat \.threads-feed::-webkit-scrollbar \{\s*display: none;/, mobile)
+    assert_match(/flex: 1 1 auto;[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: visible;/m, panel)
     assert_match(/section\.game-chat \.threads-composer \{[^}]*flex: none;/m, mobile)
     assert_match(/section\.game-chat \.threads-composer \{[^}]*order: 1;/m, mobile)
-    assert_match(/body\.game-show-layout \{[^}]*height: auto;[^}]*overflow: visible;[^}]*display: block;/m, short)
-    assert_match(/body\.game-show-layout > main \{[^}]*flex: none;[^}]*display: block;/m, short)
-    assert_match(/body\.game-show-layout \[data-picks-layout\] \{[^}]*flex: none;[^}]*display: grid;/m, short)
-    assert_match(/body\.game-show-layout \[data-game-content\] \{[^}]*flex: none;[^}]*display: block;/m, short)
-    assert_match(/body\.game-show-layout section\.game-chat \{[^}]*flex: none;[^}]*display: block;[^}]*overflow: visible;/m, short)
-    assert_match(/section\.game-chat \.threads-feed \{[^}]*flex: none;[^}]*overflow-y: visible;[^}]*contain: none;/m, short)
+    assert_no_match(/@media \(max-width: 639px\) and \(max-height:/, css)
     assert_match(/:root\.threads-js body\.game-show-layout section\.game-chat \.threads-feed\[data-initial-scroll-pending\] \{[^}]*visibility: hidden;/m, css)
     assert_no_match(/body\.threads-layout/, Rails.root.join("app/views/games/show.html.erb").read)
     layout = Rails.root.join("app/views/layouts/application.html.erb").read
@@ -215,18 +200,41 @@ class CommentsStylesTest < ActiveSupport::TestCase
     assert_match(/class="mt-10 rounded-2xl border border-pine-600\/30 bg-white p-5 shadow-sm[^"]*<%= ' threads-comments' if local_assigns\[:threads\] %><%= ' game-chat' if local_assigns\[:game_chat\] %>"/, comments)
   end
 
-  test "mobile game and Threads feeds and composers share scroll decoration and separator styling" do
+  test "mobile game and Threads templates use one shared scrolling feed rule" do
     mobile = Rails.root.join("app/assets/stylesheets/application.css").read.match(/@media \(max-width: 639px\) \{(.*?)\n\}/m)[1]
     rule = ->(selector) { mobile.match(/#{Regexp.escape(selector)} \{([^}]*)\}/)[1].strip }
 
-    threads_feed = rule.call("body.threads-layout section.threads-comments .threads-feed")
-    game_feed = rule.call("section.game-chat .threads-feed")
-    %w[overflow-y overflow-anchor overscroll-behavior scrollbar-width].each do |property|
-      assert_equal threads_feed.match(/#{property}: ([^;]+);/)[1],
-        game_feed.match(/#{property}: ([^;]+);/)[1]
+    assert_match(/flex: 1 1 0;[^}]*min-height: 12rem;[^}]*overflow-y: auto;[^}]*overflow-anchor: none;[^}]*overscroll-behavior: contain;[^}]*scrollbar-width: none;/m, rule.call(".threads-feed"))
+    assert_match(/display: none;/, rule.call(".threads-feed::-webkit-scrollbar"))
+    assert_equal 1, mobile.scan(/(?<![\w-])\.threads-feed \{/).size
+    assert_equal 1, mobile.scan(/\.threads-feed::-webkit-scrollbar \{/).size
+    assert_match(/'threads-feed' if local_assigns\[:chat\]/, Rails.root.join("app/views/shared/_comments_feed.html.erb").read)
+    assert_match(/render "shared\/comments_feed"[^%]*chat: true/, Rails.root.join("app/views/shared/_comments.html.erb").read)
+    assert_match(/render "shared\/comments"[^%]*threads: true/, Rails.root.join("app/views/threads/index.html.erb").read)
+    assert_match(/render "shared\/comments"[^%]*game_chat: true/, Rails.root.join("app/views/games/show.html.erb").read)
+  end
+
+  test "mobile comment panels fit their feed floor and composer before scrolling the page" do
+    css = Rails.root.join("app/assets/stylesheets/application.css").read
+    mobile = css.match(/@media \(max-width: 639px\) \{(.*?)\n\}/m)[1]
+    panel = mobile.match(/section:is\(\.threads-comments, \.game-chat\) \{([^}]*)\}/)[1]
+    feed = mobile.match(/\.threads-feed \{([^}]*)\}/)[1]
+
+    assert_match(/min-height: min-content;/, panel)
+    assert_match(/flex: 1 1 0;[^}]*min-height: 12rem;[^}]*overflow-y: auto;/m, feed)
+    ["body.threads-layout section.threads-comments", "body.game-show-layout section.game-chat"].each do |selector|
+      rule = mobile.match(/#{Regexp.escape(selector)} \{([^}]*)\}/)[1]
+      assert_no_match(/min-height:\s*0;/, rule)
+      assert_match(/flex: 1 1 auto;[^}]*display: flex;[^}]*flex-direction: column;[^}]*overflow: visible;/m, rule)
     end
-    assert_equal rule.call("body.threads-layout section.threads-comments .threads-feed::-webkit-scrollbar"),
-      rule.call("section.game-chat .threads-feed::-webkit-scrollbar")
+    assert_match(/body\.threads-layout \{[^}]*overflow-y: auto;/m, mobile)
+    assert_match(/body\.game-show-layout \{[^}]*overflow-y: auto;/m, mobile)
+  end
+
+  test "mobile game and Threads composers share spacing and lists share separator styling" do
+    mobile = Rails.root.join("app/assets/stylesheets/application.css").read.match(/@media \(max-width: 639px\) \{(.*?)\n\}/m)[1]
+    rule = ->(selector) { mobile.match(/#{Regexp.escape(selector)} \{([^}]*)\}/)[1].strip }
+
     %w[flex padding-top].each do |property|
       assert_equal rule.call("body.threads-layout section.threads-comments .threads-composer").match(/#{property}: ([^;]+);/)[1],
         rule.call("section.game-chat .threads-composer").match(/#{property}: ([^;]+);/)[1]
@@ -239,7 +247,7 @@ class CommentsStylesTest < ActiveSupport::TestCase
   test "pending mobile page-one feed is hidden only with JS and reveals if modules fail" do
     css = Rails.root.join("app/assets/stylesheets/application.css").read
 
-    assert_match(/@media \(max-width: 639px\) and \(min-height: 701px\) \{\s*:root\.threads-js body\.threads-layout \.threads-feed\[data-initial-scroll-pending\] \{[^}]*visibility: hidden;[^}]*animation: threads-feed-fallback 0s 2s forwards;/m, css)
+    assert_match(/@media \(max-width: 639px\) \{\s*:root\.threads-js body\.threads-layout \.threads-feed\[data-initial-scroll-pending\] \{[^}]*visibility: hidden;[^}]*animation: threads-feed-fallback 0s 2s forwards;/m, css)
     assert_match(/:root\.threads-js body\.game-show-layout section\.game-chat \.threads-feed\[data-initial-scroll-pending\] \{[^}]*visibility: hidden;[^}]*animation: threads-feed-fallback 0s 2s forwards;/m, css)
     assert_match(/@keyframes threads-feed-fallback \{\s*to \{ visibility: visible; \}/, css)
   end
