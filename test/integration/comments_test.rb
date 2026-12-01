@@ -624,12 +624,14 @@ class CommentsTest < ActionDispatch::IntegrationTest
     assert_select "#comments_list > li > hr", count: 25
     assert_select "a[data-action='threads-order#loadOlder'][href=?]",
       threads_path(page: 3, anchor: "comments"), text: "Older"
+    assert_select "a[href=?]", threads_path(anchor: "comments"), text: "Newer"
     assert_select "turbo-cable-stream-source", count: 0
 
     get threads_path(page: 3, older_before: comments[2].id)
     assert_select "#comments_list > li[data-comment-id]" do |items|
       assert_equal comments.first(2).map { |entry| entry.id.to_s }, items.map { |item| item["data-comment-id"] }
     end
+    assert_select "a[href=?]", threads_path(page: 2, anchor: "comments"), text: "Newer"
     assert_select "a", text: "Older", count: 0
   end
 
@@ -692,6 +694,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
     oldest = first_batch_ids.first
     assert_equal comments[3].id.to_s, oldest
     assert_select "a[data-action='threads-order#loadOlder'][href=?]", game_path(game, page: 3, anchor: "comments")
+    assert_select "a[href=?]", game_path(game, anchor: "comments"), text: "Newer"
     assert_select "turbo-cable-stream-source", count: 0
 
     get game_path(game, page: 2, older_before: foreign.id)
@@ -704,6 +707,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
       assert_equal comments.first(3).map { |entry| entry.id.to_s }, next_batch_ids
       assert_empty first_batch_ids & next_batch_ids
     end
+    assert_select "a[href=?]", game_path(game, page: 2, anchor: "comments"), text: "Newer"
     assert_select "a", text: "Older", count: 0
   end
 

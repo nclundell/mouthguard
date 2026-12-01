@@ -1,6 +1,10 @@
 require "test_helper"
 
 class CfbdRestTest < ActiveSupport::TestCase
+  test "uses a dummy key by default in tests" do
+    assert_equal "test-key", Cfbd::Rest::CFBD_API_KEY
+  end
+
   test "fetches account info with the configured key" do
     response = Net::HTTPOK.new("1.1", "200", "OK")
     response.define_singleton_method(:body) { '{"name":"example","remainingCalls":100,"features":{"graphQl":true}}' }

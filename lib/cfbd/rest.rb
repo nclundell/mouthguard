@@ -4,7 +4,7 @@ require "ostruct"
 
 module Cfbd
   class Rest
-    CFBD_API_KEY = Rails.application.credentials.cfbd.api_key
+    CFBD_API_KEY = Rails.env.test? ? "test-key" : Rails.application.credentials.cfbd.api_key
     class << self
       def info
         get("info")

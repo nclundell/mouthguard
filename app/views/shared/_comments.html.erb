@@ -9,7 +9,7 @@
     <%= turbo_stream_from stream_name if page == 1 %>
   </div>
 
-  <%= render "shared/comments_feed", comments: comments, page: page, has_older_comments: has_older_comments, page_path: page_path, chat: true, game_chat: local_assigns[:game_chat] %>
+  <%= render "shared/comments_feed", comments: comments, page: page, has_older_comments: has_older_comments, game_id: local_assigns[:game_id], chat: true, game_chat: local_assigns[:game_chat] %>
 
   <%= form_with model: comment, url: form_url, class: "space-y-3#{' threads-composer' if local_assigns[:threads] || local_assigns[:game_chat]}" do |form| %>
     <%= form.label :body, "Your comment", class: "sr-only" %>

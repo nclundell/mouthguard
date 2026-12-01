@@ -3,6 +3,12 @@ module CommentsHelper
   RAW_URL = /(?<![^\s(\[{"',.!?;)\]}])https:\/\/(?:(?![,.!?;)\]}]https:\/\/)[^\s<>"'])+/i
   TRAILING_PUNCTUATION = /[.,!?;:)\]}]+\z/
 
+  def comments_page_path(page, game_id: nil)
+    options = { anchor: "comments" }
+    options[:page] = page if page > 1
+    game_id ? game_path(game_id, **options) : threads_path(**options)
+  end
+
   def comment_body_with_images(comment)
     # Action Text renders and sanitizes the body before we add checked image URLs.
     fragment = Nokogiri::HTML.fragment(comment.body.to_s)

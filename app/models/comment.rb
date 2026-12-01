@@ -63,7 +63,7 @@ class Comment < ApplicationRecord
     entries = scope.includes(:user, :rich_text_body, :comment_mentions).order(created_at: :desc, id: :desc).limit(26).to_a
     broadcast_replace_to stream, target: "comments_feed", partial: "shared/comments_feed",
       locals: { comments: entries.first(25).reverse, chat: true, game_chat: game_id.present?, page: 1, has_older_comments: entries.size > 25,
-                page_path: game_id ? Rails.application.routes.url_helpers.game_path(game_id) : Rails.application.routes.url_helpers.threads_path }
+                game_id: game_id }
     if game_id
       broadcast_replace_to "threads_games", target: "threads_game_#{game_id}", partial: "threads/game_card",
         locals: { game: game, comment_count: game.comments.current.count }

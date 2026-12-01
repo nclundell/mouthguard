@@ -19,7 +19,7 @@ class GamesController < ApplicationController
       load_older_comments
       return render partial: "shared/comments_feed", layout: false,
         locals: { comments: @comments, page: params[:page].to_i.clamp(2, 10_000),
-                  has_older_comments: @has_older_comments, page_path: game_path(@game), chat: true, game_chat: true }
+                  has_older_comments: @has_older_comments, game_id: @game.id, chat: true, game_chat: true }
     end
 
     load_comments(@game.comments.current)

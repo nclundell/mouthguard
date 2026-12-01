@@ -6,7 +6,7 @@ class ThreadsController < ApplicationController
       load_older_comments
       return render partial: "shared/comments_feed", layout: false,
         locals: { comments: @comments.reverse, page: params[:page].to_i.clamp(2, 10_000),
-                  has_older_comments: @has_older_comments, page_path: threads_path, chat: true }
+                  has_older_comments: @has_older_comments, chat: true }
     end
 
     @games = Game.current.includes(:home, :away).to_a.sort_by do |game|

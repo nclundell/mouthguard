@@ -20,7 +20,7 @@ class CommentsController < ApplicationController
           load_comments(game ? game.comments.current : Comment.current.where(game_id: nil))
           render turbo_stream: turbo_stream.replace("comments", partial: "shared/comments",
              locals: { comments: @comments.reverse, threads: game.nil?, game_chat: game.present?, comment: comment, form_url: game ? game_comments_path(game, page: (@comment_page if @comment_page > 1)) : comments_path(page: (@comment_page if @comment_page > 1)),
-                      page_path: destination, page: @comment_page, has_older_comments: @has_older_comments,
+                      game_id: game&.id, page: @comment_page, has_older_comments: @has_older_comments,
                       stream_name: game ? "game_comments_#{game.id}" : "threads_comments" }),
             status: :unprocessable_entity
         end
