@@ -1,6 +1,60 @@
 require "test_helper"
+require "turbo/broadcastable/test_helper"
 
 class CommentMentionTest < ActiveSupport::TestCase
+  include Turbo::Broadcastable::TestHelper
+  include ActiveJob::TestHelper
+
+  test "committed mention queues a recipient-only bell refresh rendered without Current" do
+    recipient = users(:one)
+    other = users(:two)
+    other_mention = Comment.create!(user: other, body: "Other").comment_mentions.create!(user: other)
+    clear_enqueued_jobs
+    comment = Comment.new(user: other, body: "Mention")
+    mention = comment.comment_mentions.build(user: recipient)
+    stream = CommentMention.notification_stream_for(recipient)
+    other_stream = CommentMention.notification_stream_for(other)
+
+    assert_enqueued_with(job: Turbo::Streams::ActionBroadcastJob) do
+      assert_turbo_stream_broadcasts(stream, count: 0) do
+        comment.save!
+      end
+    end
+
+    streams = capture_turbo_stream_broadcasts(stream) do
+      assert_turbo_stream_broadcasts(other_stream, count: 0) do
+        Current.set(session: nil) do
+          assert_nil Current.user
+          perform_enqueued_jobs(only: Turbo::Streams::ActionBroadcastJob)
+        end
+      end
+    end
+
+    update = streams.sole
+    assert_equal "replace", update["action"]
+    assert_equal "notifications_menu", update["target"]
+    assert_not_nil update["data-notification-refresh"]
+    menu = update.at_css("template details#notifications_menu[data-unread-count='1']")
+    assert menu
+    assert_nil menu["open"]
+    assert menu.at_css("summary[aria-label='Notifications, 1 unread'] [data-notifications-badge]")
+    assert menu.at_css("li#bell_comment_mention_#{mention.id}")
+    assert_nil menu.at_css("li#bell_comment_mention_#{other_mention.id}")
+  end
+
+  test "rolled back mention does not broadcast" do
+    comment = Comment.create!(user: users(:two), body: "Mention")
+    stream = CommentMention.notification_stream_for(users(:one))
+
+    assert_no_enqueued_jobs(only: Turbo::Streams::ActionBroadcastJob) do
+      CommentMention.transaction do
+        comment.comment_mentions.create!(user: users(:one))
+        raise ActiveRecord::Rollback
+      end
+    end
+    assert_empty comment.comment_mentions.reload
+  end
+
   test "opening an unread mention records the same read and dismissal time" do
     mention = create_mention
 

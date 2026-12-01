@@ -1,6 +1,22 @@
 require "test_helper"
 
 class MentionsTest < ActionDispatch::IntegrationTest
+  test "navbar subscribes only authenticated recipients to their own notification stream" do
+    get root_path
+    assert_select "header turbo-cable-stream-source", count: 0
+
+    sign_in_as users(:one)
+    get root_path
+    signed = Turbo::StreamsChannel.signed_stream_name(CommentMention.notification_stream_for(users(:one)))
+    assert_select "header turbo-cable-stream-source[signed-stream-name=?]", signed, count: 1
+
+    sign_in_as users(:two)
+    get root_path
+    other_signed = Turbo::StreamsChannel.signed_stream_name(CommentMention.notification_stream_for(users(:two)))
+    assert_select "header turbo-cable-stream-source[signed-stream-name=?]", other_signed, count: 1
+    assert_select "header turbo-cable-stream-source[signed-stream-name=?]", signed, count: 0
+  end
+
   test "suggestions require authentication and expose only safe fields" do
     get mention_users_path(q: "one"), as: :json
     assert_response :redirect

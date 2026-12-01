@@ -7,7 +7,7 @@ class Turbo::StreamsChannelTest < ActionCable::Channel::TestCase
     Rails.application.reloader.prepare!
     Rails.application.reloader.prepare!
 
-    assert_equal 1, Turbo::StreamsChannel.ancestors.count { |ancestor| ancestor == DashboardStreamAuthorization }
+    assert_equal 1, Turbo::StreamsChannel.ancestors.count { |ancestor| ancestor == TurboStreamAuthorization }
   end
 
   test "guest receives public dashboard updates" do
@@ -68,6 +68,26 @@ class Turbo::StreamsChannelTest < ActionCable::Channel::TestCase
 
     assert subscription.confirmed?
     assert_has_stream "threads_comments"
+  end
+
+  test "notification subscriptions require the matching authenticated recipient" do
+    signed = Turbo::StreamsChannel.signed_stream_name(CommentMention.notification_stream_for(users(:one)))
+    stream = Turbo::StreamsChannel.verified_stream_name(signed)
+
+    stub_connection(current_user: nil)
+    subscribe signed_stream_name: signed
+    assert subscription.rejected?
+    assert_no_streams
+
+    stub_connection(current_user: users(:two))
+    subscribe signed_stream_name: signed
+    assert subscription.rejected?
+    assert_no_streams
+
+    stub_connection(current_user: users(:one))
+    subscribe signed_stream_name: signed
+    assert subscription.confirmed?
+    assert_has_stream stream
   end
 
   test "signed-in user can subscribe to Threads game updates" do

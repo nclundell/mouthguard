@@ -1,7 +1,9 @@
-<% unread_count = Current.user.comment_mentions.unread.count %>
-<% notifications = Current.user.comment_mentions.active.includes(comment: :user).order(id: :desc).limit(5) %>
-<details id="notifications_menu" data-close-on-outside data-notifications-menu data-unread-count="<%= unread_count %>" class="sm:relative" <%= "open" if local_assigns[:open] && notifications.any? %>>
-  <summary aria-label="<%= unread_count.positive? ? "Notifications, #{unread_count} unread" : "Notifications" %>" class="relative flex size-11 cursor-pointer list-none items-center justify-center rounded-md text-neutral-100 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500 [&::-webkit-details-marker]:hidden">
+<% recipient = local_assigns.fetch(:user) { Current.user } %>
+<% current_season = local_assigns.fetch(:season) { Current.season } %>
+<% unread_count = recipient.comment_mentions.unread.count %>
+<% notifications = recipient.comment_mentions.active.includes(comment: :user).order(id: :desc).limit(5) %>
+<details id="notifications_menu" data-controller="notifications-menu" data-action="turbo:before-stream-render@document->notifications-menu#beforeStreamRender" data-close-on-outside data-notifications-menu data-unread-count="<%= unread_count %>" class="sm:relative" <%= "open" if local_assigns[:open] && notifications.any? %>>
+  <summary data-notification-focus="summary" aria-label="<%= unread_count.positive? ? "Notifications, #{unread_count} unread" : "Notifications" %>" class="relative flex size-11 cursor-pointer list-none items-center justify-center rounded-md text-neutral-100 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500 [&::-webkit-details-marker]:hidden">
     <%= icon "bell", variant: "outline", class: "size-6 text-pine-400", "aria-hidden": true %>
     <% if unread_count.positive? %>
       <span data-notifications-badge aria-hidden="true" class="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-pine-700 px-1 text-xs font-bold text-white dark:bg-pine-400 dark:text-pine-950"><%= unread_count > 99 ? "99+" : unread_count %></span>
@@ -17,8 +19,8 @@
           <% notifications.each do |notification| %>
             <% comment = notification.comment %>
             <li id="bell_<%= dom_id(notification) %>" data-notification-comment-id="<%= comment.id %>" class="flex items-stretch rounded-md border-t border-neutral-700 text-sm hover:bg-neutral-800 focus-within:bg-neutral-800">
-              <% if comment.season == Current.season %>
-                <%= button_to open_notification_path(notification), method: :post, form_class: "min-w-0 flex-1", class: "block h-full w-full rounded-md px-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pine-500" do %>
+              <% if comment.season == current_season %>
+                <%= button_to open_notification_path(notification), method: :post, form_class: "min-w-0 flex-1", class: "block h-full w-full rounded-md px-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-pine-500", data: { notification_focus: "open-#{notification.id}" } do %>
                   <span class="block"><%= comment.user.name %> mentioned you in <%= comment.game_id ? "a game discussion" : "Threads" %>.
                     <% unless notification.read_at? %><span data-notification-unread class="text-amber-400">Unread</span><% end %>
                   </span>
@@ -33,15 +35,15 @@
                   <span class="block text-xs text-neutral-300">Archived season — comment unavailable</span>
                 </div>
               <% end %>
-              <%= button_to dismiss_notification_path(notification), method: :patch, params: { source: "menu" }, form_class: "flex items-center pr-2", class: "flex size-11 items-center justify-center rounded-md text-neutral-300 hover:text-white focus-visible:outline-2 focus-visible:outline-pine-500", title: "Dismiss notification from #{comment.user.name}", "aria-label": "Dismiss notification from #{comment.user.name}" do %>
+              <%= button_to dismiss_notification_path(notification), method: :patch, params: { source: "menu" }, form_class: "flex items-center pr-2", class: "flex size-11 items-center justify-center rounded-md text-neutral-300 hover:text-white focus-visible:outline-2 focus-visible:outline-pine-500", title: "Dismiss notification from #{comment.user.name}", "aria-label": "Dismiss notification from #{comment.user.name}", data: { notification_focus: "dismiss-#{notification.id}" } do %>
                 <%= icon "x", class: "size-4", "aria-hidden": true %>
               <% end %>
             </li>
           <% end %>
         </ol>
-        <%= button_to "Dismiss all", dismiss_all_notifications_path, method: :patch, class: "mt-2 flex min-h-11 items-center rounded-md px-3 font-medium text-neutral-300 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500" %>
+        <%= button_to "Dismiss all", dismiss_all_notifications_path, method: :patch, data: { notification_focus: "dismiss-all" }, class: "mt-2 flex min-h-11 items-center rounded-md px-3 font-medium text-neutral-300 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500" %>
       <% end %>
-      <%= link_to "View all", notifications_path, class: "mt-2 flex min-h-11 items-center rounded-md px-3 font-medium text-pine-400 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500" %>
+      <%= link_to "View all", notifications_path, data: { notification_focus: "view-all" }, class: "mt-2 flex min-h-11 items-center rounded-md px-3 font-medium text-pine-400 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-500" %>
     </div>
   </div>
 </details>

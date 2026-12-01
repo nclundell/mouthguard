@@ -22,7 +22,10 @@
 
     <div class="flex items-center gap-2">
       <%= render "layouts/theme_controls" %>
-      <%= render "layouts/notifications_menu" if authenticated? %>
+      <% if authenticated? %>
+        <%= turbo_stream_from CommentMention.notification_stream_for(Current.user) %>
+        <%= render "layouts/notifications_menu" %>
+      <% end %>
       <%= render "layouts/menu" %>
     </div>
   </div>
