@@ -114,6 +114,11 @@ jobs:
         with:
           bundler-cache: true
 
+      - name: Set up Chrome and ChromeDriver
+        uses: browser-actions/setup-chrome@v2
+        with:
+          install-chromedriver: true
+
       - name: Run System Tests
         env:
           RAILS_ENV: test
