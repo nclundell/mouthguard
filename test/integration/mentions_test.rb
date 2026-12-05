@@ -38,7 +38,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
 
   test "a bare @ offers a bounded initial set without private fields" do
     11.times do |index|
-      User.create!(email_address: "member#{index}@example.com", password: "password", display_name: "Member #{index}")
+      User.create!(email_address: "member#{index}@example.com", password: "password",
+                   first_name: "Member", last_name: index.to_s, display_name: "Member #{index}")
     end
     sign_in_as users(:one)
 
@@ -70,14 +71,14 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_nil response.parsed_body.sole.fetch("avatar_url")
   end
 
-  test "unnamed users use their handle in suggestions, selected mentions, and recovery" do
+  test "users without a display name use their full name in suggestions, selected mentions, and recovery" do
     target = users(:two)
-    target.update!(display_name: nil, first_name: nil, last_name: nil)
+    target.update!(display_name: nil)
     sign_in_as users(:one)
 
     get mention_users_path(q: "two"), as: :json
     assert_response :success
-    assert_equal({ "id" => target.id, "handle" => "two", "name" => "two", "avatar_url" => nil },
+    assert_equal({ "id" => target.id, "handle" => "two", "name" => "Player Account", "avatar_url" => nil },
       response.parsed_body.sole)
 
     post comments_path, params: { comment: {
@@ -88,8 +89,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_equal [ target ], comment.mentioned_users.to_a
     get threads_path
     fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
-    assert_equal "@two two", fragment.text.strip
-    assert_equal [ "two" ], fragment.css("strong.font-semibold").map(&:text)
+    assert_equal "@two Player Account", fragment.text.strip
+    assert_equal [ "Player Account" ], fragment.css("strong.font-semibold").map(&:text)
 
     post comments_path, params: { comment: {
       body: "<p>@two @two</p><img src='https://example.com/invalid.png'>",
@@ -97,11 +98,11 @@ class MentionsTest < ActionDispatch::IntegrationTest
     } }, as: :turbo_stream
     assert_response :unprocessable_entity
     assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
-      [ { id: target.id, handle: "two", name: "two", occurrence: 1 } ].to_json
+      [ { id: target.id, handle: "two", name: "Player Account", occurrence: 1 } ].to_json
   end
 
   test "duplicate handles retain distinct selected identities and do not leak email" do
-    duplicate = User.create!(email_address: "one@different.test", password: "password", display_name: "Other One")
+    duplicate = User.create!(email_address: "one@different.test", password: "password", first_name: "Other", last_name: "One", display_name: "Other One")
     sign_in_as users(:two)
     get mention_users_path(q: "one"), as: :json
     assert_equal [ users(:one).id, duplicate.id ], response.parsed_body.map { |entry| entry.fetch("id") }
@@ -159,7 +160,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
 
   test "oversized occurrence metadata does not alter selected mention positions" do
     first = users(:two)
-    second = User.create!(email_address: "two@other.test", password: "password", display_name: "Second Two")
+    second = User.create!(email_address: "two@other.test", password: "password", first_name: "Second", last_name: "Two", display_name: "Second Two")
     sign_in_as users(:one)
 
     post comments_path, params: { comment: {
@@ -208,7 +209,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
   end
 
   test "game comments retain selection by ID without adding links" do
-    duplicate = User.create!(email_address: "two@other.test", password: "password", display_name: "Second Two")
+    duplicate = User.create!(email_address: "two@other.test", password: "password", first_name: "Second", last_name: "Two", display_name: "Second Two")
     game = Game.create!(cfbd_id: 99_903)
     sign_in_as users(:one)
     post game_comments_path(game), params: { comment: { body: "<p>Hello <span data-comment-mention-id='#{duplicate.id}'>@#{duplicate.mention_handle}</span></p>", mention_user_ids: [ duplicate.id ] } }
@@ -224,7 +225,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
   test "only selected markers display names; duplicate handles and plain typed handles stay distinct" do
     first = users(:two)
     first.update!(display_name: "First <Two>")
-    second = User.create!(email_address: "two@other.test", password: "password", display_name: "Second Two")
+    second = User.create!(email_address: "two@other.test", password: "password", first_name: "Second", last_name: "Two", display_name: "Second Two")
     sign_in_as users(:one)
     post comments_path, params: { comment: {
       body: "<p>@two <span data-comment-mention-id='#{second.id}'>@two</span> <span data-comment-mention-id='#{first.id}'>@two</span></p>",
@@ -380,7 +381,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
   end
 
   test "removing one of two same-local-part mentions preserves only the surviving identity" do
-    duplicate = User.create!(email_address: "two@other.test", password: "password")
+    duplicate = User.create!(email_address: "two@other.test", password: "password", first_name: "Player", last_name: "Account")
     sign_in_as users(:one)
     survivor = users(:two)
     post comments_path, params: { comment: {
@@ -411,7 +412,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
   end
 
   test "failed post retains duplicate-handle occurrence identity and drops removed selections" do
-    duplicate = User.create!(email_address: "two@other.test", password: "password")
+    duplicate = User.create!(email_address: "two@other.test", password: "password", first_name: "Player", last_name: "Account")
     sign_in_as users(:one)
     body = "<p>@two and @two</p><img src='https://example.com/invalid.png'>"
     post comments_path, params: { comment: { body: body,
@@ -450,7 +451,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
   end
 
   test "full email local parts remain searchable and visible" do
-    unusual = User.create!(email_address: "o'hara@example.com", password: "password")
+    unusual = User.create!(email_address: "o'hara@example.com", password: "password", first_name: "Player", last_name: "Account")
     sign_in_as users(:one)
     get mention_users_path(q: "o'hara"), as: :json
     assert_equal unusual.mention_handle, response.parsed_body.sole.fetch("handle")

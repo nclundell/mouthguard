@@ -390,15 +390,15 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
   test "account menu uses full name or Player when display name is absent" do
     user = users(:two)
-    user.update!(first_name: "Sam", last_name: "Example")
+    user.update!(display_name: nil, first_name: "Sam", last_name: "Example")
     sign_in_as user
 
     get root_path
     assert_select "details.hidden.sm\\:block > summary", text: /Sam Example/
 
-    user.update!(first_name: nil, last_name: nil)
+    user.update!(display_name: nil, first_name: "Player", last_name: "Account")
     get root_path
-    assert_select "details.hidden.sm\\:block > summary", text: /Player/
+    assert_select "details.hidden.sm\\:block > summary", text: /Player Account/
   end
 
   test "long account names stay within the account menus" do

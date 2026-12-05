@@ -28,6 +28,16 @@
     </div>
 
     <div class="my-5">
+      <%= form.label :first_name, "First name", class: "font-medium" %>
+      <%= form.text_field :first_name, required: true, autocomplete: "given-name", class: "block shadow-sm rounded-md border border-pine-950 bg-white text-neutral-900 px-3 py-2 mt-2 w-full dark:border-neutral-400 dark:bg-neutral-800 dark:text-neutral-100" %>
+    </div>
+
+    <div class="my-5">
+      <%= form.label :last_name, "Last name", class: "font-medium" %>
+      <%= form.text_field :last_name, required: true, autocomplete: "family-name", class: "block shadow-sm rounded-md border border-pine-950 bg-white text-neutral-900 px-3 py-2 mt-2 w-full dark:border-neutral-400 dark:bg-neutral-800 dark:text-neutral-100" %>
+    </div>
+
+    <div class="my-5">
       <%= form.label :password, class: "font-medium" %>
       <%= form.password_field :password, required: true, autocomplete: "new-password", maxlength: 72, value: "", class: "block shadow-sm rounded-md border border-pine-950 bg-white text-neutral-900 px-3 py-2 mt-2 w-full dark:border-neutral-400 dark:bg-neutral-800 dark:text-neutral-100" %>
     </div>

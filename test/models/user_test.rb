@@ -42,4 +42,23 @@ class UserTest < ActiveSupport::TestCase
     assert_not user.valid?
     assert_includes user.errors[:email_address], "is invalid"
   end
+
+  test "both names are required even when a display name is present" do
+    user = User.new(email_address: "new@example.com", password: "password", display_name: "Nickname")
+
+    assert_not user.valid?
+    assert_includes user.errors[:first_name], "can't be blank"
+    assert_includes user.errors[:last_name], "can't be blank"
+
+    user.assign_attributes(first_name: " ", last_name: "Example")
+    assert_not user.valid?
+    assert_includes user.errors[:first_name], "can't be blank"
+  end
+
+  test "database rejects null names even when validations are bypassed" do
+    user = users(:one)
+
+    assert_raises(ActiveRecord::NotNullViolation) { user.update_columns(first_name: nil) }
+    assert_raises(ActiveRecord::NotNullViolation) { user.update_columns(last_name: nil) }
+  end
 end

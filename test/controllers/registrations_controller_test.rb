@@ -10,6 +10,10 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", registration_path do
       assert_select "input[name='user[email_address]'][type=email]"
       assert_select "input[name='user[display_name]']"
+      assert_select "label[for='user_first_name']", text: "First name"
+      assert_select "input[name='user[first_name]'][type=text][autocomplete='given-name'][required]"
+      assert_select "label[for='user_last_name']", text: "Last name"
+      assert_select "input[name='user[last_name]'][type=text][autocomplete='family-name'][required]"
       assert_select "input[name='user[password]'][type=password]"
       assert_select "input[name='user[password_confirmation]'][type=password]"
     end
@@ -28,10 +32,26 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
     user = User.find_by!(email_address: "new@example.com")
     assert_equal "New Player", user.display_name
+    assert_equal "New", user.first_name
+    assert_equal "Player", user.last_name
     assert user.authenticate("secret-password")
     assert_equal user, Session.find_by!(id: signed_session_id).user
     assert_empty user.picks
     assert_not user.picks.exists?(game: other_game)
+  end
+
+  test "signing up requires both names without creating a user or session" do
+    [ [ nil, "Player", /First name/ ],
+      [ "New", " ", /Last name/ ],
+      [ nil, nil, /First name.*Last name/m ] ].each do |first_name, last_name, error|
+      assert_no_difference [ "User.count", "Session.count" ] do
+        post registration_path, params: { user: signup_attributes(first_name: first_name, last_name: last_name) }
+      end
+
+      assert_response :unprocessable_entity
+      assert_select "[role=alert]", text: error
+      assert_nil cookies[:session_id]
+    end
   end
 
   test "invalid and duplicate registrations retain model errors without sessions or picks" do
@@ -55,7 +75,7 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
 
   private
     def signup_attributes(**overrides)
-      { email_address: "new@example.com", display_name: "New Player",
+      { email_address: "new@example.com", display_name: "New Player", first_name: "New", last_name: "Player",
         password: "secret-password", password_confirmation: "secret-password" }.merge(overrides)
     end
 

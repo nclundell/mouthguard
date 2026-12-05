@@ -13,7 +13,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     alice, bob = users(:one), users(:two)
     alice.update!(display_name: "alice")
     bob.update!(display_name: "Bob")
-    charlie = User.create!(email_address: "charlie@example.com", password: "password", display_name: "Charlie")
+    charlie = User.create!(email_address: "charlie@example.com", password: "password", first_name: "Charlie", last_name: "Example", display_name: "Charlie")
     first = game(start: 1.day.ago)
     second = game(start: 1.day.ago)
     pick(alice, first, correct: true)
@@ -81,14 +81,14 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     assert_equal false, UserRankingService.rank_users.last.can_win
   end
 
-  test "email-only users have a nonblank display name and sort deterministically" do
+  test "users without display names have a nonblank name and sort deterministically" do
     alice = users(:one)
     alice.update!(display_name: "Alice")
-    email_only = User.create!(email_address: "private@example.com", password: "password")
+    email_only = User.create!(email_address: "private@example.com", password: "password", first_name: "Player", last_name: "Account")
 
     rows = UserRankingService.rank_users
 
     assert_equal [ alice, users(:two), email_only ], rows.map(&:user)
-    assert_equal [ "Alice", "Player", "Player" ], rows.map(&:name)
+    assert_equal [ "Alice", "Player", "Player Account" ], rows.map(&:name)
   end
 end

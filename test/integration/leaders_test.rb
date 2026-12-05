@@ -68,7 +68,7 @@ class LeadersTest < ActionDispatch::IntegrationTest
   end
 
   test "tied first-place leaders can still lose to lower viable leaders" do
-    third = User.create!(email_address: "third@example.com", password: "password")
+    third = User.create!(email_address: "third@example.com", password: "password", first_name: "Player", last_name: "Account")
     rows = [ users(:one), users(:two), third ].each_with_index.map do |user, index|
       UserRankingService::Row.new(user: user, name: "Player #{index + 1}",
                                   points: index == 2 ? 0 : 1, rank: index == 2 ? 3 : 1, can_win: true)
@@ -103,18 +103,18 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_empty Nokogiri::HTML(html).css("svg[data-icon=crown]")
   end
 
-  test "email-only leader shows a fallback name without revealing email" do
+  test "leader without a display name shows full name without revealing email" do
     winner = users(:one)
     winner.update!(display_name: "Winner")
-    email_only = User.create!(email_address: "private@example.com", password: "password")
+    email_only = User.create!(email_address: "private@example.com", password: "password", first_name: "Player", last_name: "Account", display_name: nil)
     email_only.avatar.attach(fixture_file_upload("avatar.svg", "image/svg+xml"))
     sign_in_as winner
 
     get leaders_path
 
     assert_response :success
-    assert_select "main article h2", text: "Player", count: 2
-    assert_select "main article img[alt='Avatar for Player']", count: 1
+    assert_select "main article h2", text: "Player Account", count: 1
+    assert_select "main article img[alt='Avatar for Player Account']", count: 1
     assert_no_match(/private@example\.com/, response.body)
   end
 end

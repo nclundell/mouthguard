@@ -162,7 +162,7 @@ class ProfileTest < ActionDispatch::IntegrationTest
       assert_select "input[name='user[current_password]'][value='']"
       assert_select "input[name='user[password]'][value='']"
       assert_select "input[name='user[password_confirmation]'][value='']"
-      assert_nil user.reload.first_name
+      assert_equal "Player", user.reload.first_name
       assert user.authenticate("password")
       assert_not user.authenticate("new-password")
       assert Session.exists?(other_session.id)
@@ -179,7 +179,7 @@ class ProfileTest < ActionDispatch::IntegrationTest
 
       assert_response :unprocessable_entity
       assert_select "[role=alert]", text: /Password confirmation/
-      assert_nil user.reload.first_name
+      assert_equal "Player", user.reload.first_name
       assert user.authenticate("password")
       assert_not user.authenticate("new-password")
       assert Session.exists?(other_session.id)
@@ -239,7 +239,20 @@ class ProfileTest < ActionDispatch::IntegrationTest
       assert_select "[role=alert]", text: /Email address/
       assert_select "input[name='user[email_address]']"
       assert_equal "one@example.com", users(:one).reload.email_address
-      assert_nil users(:one).first_name
+      assert_equal "Player", users(:one).first_name
+    end
+  end
+
+  test "blank names render validation errors without updating the profile" do
+    user = users(:one)
+    sign_in_as user
+
+    [ { first_name: "", last_name: "Updated" }, { first_name: "Updated", last_name: " " } ].each do |attributes|
+      patch profile_path, params: { user: attributes }
+
+      assert_response :unprocessable_entity
+      assert_select "[role=alert]", text: /#{attributes[:first_name].blank? ? "First name" : "Last name"} can't be blank/
+      assert_equal [ "Player", "Account" ], [ user.reload.first_name, user.last_name ]
     end
   end
 
@@ -252,7 +265,7 @@ class ProfileTest < ActionDispatch::IntegrationTest
 
     patch profile_path, params: { user: { first_name: "Unauthenticated" } }
     assert_redirected_to new_session_path
-    assert_nil users(:one).reload.first_name
+    assert_equal "Player", users(:one).reload.first_name
   end
 
   test "profile is linked from account and mobile menus but not desktop navigation" do
