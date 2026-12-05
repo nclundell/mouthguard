@@ -46,7 +46,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "[data-game-carousel-target=track].snap-mandatory", count: 0
     assert_select "[data-game-carousel-target=slide].snap-start", count: 0
     assert_select "a[href=?]", my_picks_path, text: /My Picks/
-    assert_select "a[href=?]", games_path, text: /All games/
+    assert_select "section[aria-labelledby='scoreboard-heading'] a[href=?]", games_path, text: "All games →", count: 1
     assert_select "a[href=?]", leaders_path, text: /Leaders/
   end
 
@@ -220,13 +220,16 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard has an empty state when the current season has no games" do
+    dashboard_game("Old Bowl", season: Current.season - 1)
     sign_in_as users(:one)
 
     get root_path
 
     assert_select "[data-game-carousel-target=track]", 0
     assert_select "[data-scoreboard-empty]", text: /No games yet/
-    assert_select "[data-scoreboard-empty] a[href=?]", games_path
+    assert_select "[data-scoreboard-empty] a[href=?]", threads_path, text: "Join the conversation →", count: 1
+    assert_select "[data-scoreboard-empty] a", text: "Browse games →", count: 0
+    assert_select "section[aria-labelledby='scoreboard-heading'] a[href=?]", games_path, text: "All games →", count: 0
   end
 
   test "desktop navigation lists dashboard before games and picks" do

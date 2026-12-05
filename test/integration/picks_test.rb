@@ -11,6 +11,22 @@ class PicksTest < ActionDispatch::IntegrationTest
     sign_in_as users(:one)
   end
 
+  test "shows a season picks empty state without filters or comparison tables" do
+    Game.where(season: Current.season).delete_all
+    create_game(notes: "Old Bowl", start: 1.hour.ago, season: Current.season - 1)
+
+    get picks_path
+
+    assert_response :success
+    assert_select "main h1", text: "Picks"
+    assert_select "main [role=status]", text: /No games yet this season.*Picks will appear once games are added/m, count: 1
+    assert_select "[data-controller='picks-filter']", count: 0
+    assert_select "[aria-label='Picks comparison']", count: 0
+    assert_select "main table", count: 0
+    assert_select "main .sm\\:hidden.rounded-lg", count: 0
+    assert_select "main", text: /Old Bowl/, count: 0
+  end
+
   test "renders season games and locked picks for the grid and mobile without changing picks" do
     @locked.update!(tv: "ESPN")
     users(:two).update!(display_name: "Second Fan")

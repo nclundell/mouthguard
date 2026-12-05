@@ -13,6 +13,22 @@ class MyPicksTest < ActionDispatch::IntegrationTest
     sign_in_as @user
   end
 
+  test "shows an empty state when there are no current-season picks" do
+    @game.destroy!
+    old_game = Game.create!(cfbd_id: @game.cfbd_id + 1, season: Current.season - 1,
+                            notes: "Old Bowl", away: @away, home: @home)
+    Pick.create!(user: @user, game: old_game, team: @away)
+
+    get my_picks_path
+
+    assert_response :success
+    assert_select "main h1", text: "My Picks"
+    assert_select "main [role=status]", text: /No games to pick yet this season.*The schedule will appear when games are added/m, count: 1
+    assert_select "main article", count: 0
+    assert_select "main a[href=?]", games_path, count: 0
+    assert_select "main", text: /Old Bowl/, count: 0
+  end
+
   test "only own current-season picks are displayed with both teams and logos" do
     other_pick = Pick.create!(user: @other_user, game: @game, team: @home)
     old_game = Game.create!(cfbd_id: @game.cfbd_id + 1, season: Current.season - 1,

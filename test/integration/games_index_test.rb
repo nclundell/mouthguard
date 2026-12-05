@@ -1,6 +1,20 @@
 require "test_helper"
 
 class GamesIndexTest < ActionDispatch::IntegrationTest
+  test "shows a season schedule empty state without filters or cards" do
+    Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season - 1, notes: "Old Bowl")
+    sign_in_as users(:one)
+
+    get games_path
+
+    assert_response :success
+    assert_select "main h1", text: "Games"
+    assert_select "main [role=status]", text: /No games yet this season.*Check back when the schedule is ready/m, count: 1
+    assert_select "[data-controller='games-filter']", count: 0
+    assert_select "[data-games-filter-target='cards']", count: 0
+    assert_select "main", text: /Old Bowl/, count: 0
+  end
+
   test "current-season games link to their pages with matchup details" do
     away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away School",
                         logos: [ "https://example.com/logos-dark/48/away.png", "https://example.com/logos/48/away.png" ])

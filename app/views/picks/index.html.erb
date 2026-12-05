@@ -1,5 +1,11 @@
 <h1 class="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">Picks</h1>
 
+<% if @games.empty? %>
+  <div role="status" class="mt-6 rounded-2xl border border-dashed border-pine-600/40 bg-white p-8 dark:bg-neutral-800">
+    <p class="text-lg font-semibold">No games yet this season.</p>
+    <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">Picks will appear once games are added.</p>
+  </div>
+<% else %>
 <div data-controller="picks-filter" data-action="keydown.esc->picks-filter#close">
   <div class="mt-6 hidden gap-3 sm:flex" data-picks-filter-target="controls">
     <div class="relative min-w-0">
@@ -117,3 +123,4 @@
   <% end %>
 </div>
 </div>
+<% end %>

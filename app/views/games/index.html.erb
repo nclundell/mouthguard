@@ -1,6 +1,12 @@
 <h1 class="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">Games</h1>
 
 <%= turbo_stream_from "games" %>
+<% if @games.empty? %>
+  <div role="status" class="mt-6 rounded-2xl border border-dashed border-pine-600/40 bg-white p-8 dark:bg-neutral-800">
+    <p class="text-lg font-semibold">No games yet this season.</p>
+    <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">Check back when the schedule is ready.</p>
+  </div>
+<% else %>
 <div data-controller="games-filter" data-action="keydown.esc->games-filter#close">
   <div class="mt-6 hidden flex-wrap gap-3 sm:flex" data-games-filter-target="controls">
     <div class="relative min-w-0">
@@ -53,3 +59,4 @@
     <%= render partial: "game_card", collection: @games, as: :game %>
   </div>
 </div>
+<% end %>

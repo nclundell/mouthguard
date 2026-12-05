@@ -7,7 +7,9 @@
         <p data-scoreboard-context data-game-carousel-target="context" class="mt-1 text-sm text-neutral-600 dark:text-neutral-300"><%= @scoreboard_context %></p>
       <% end %>
     </div>
-    <%= link_to "All games →", games_path, class: "text-sm font-semibold text-pine-800 underline-offset-4 hover:underline dark:text-pine-400" %>
+    <% if @games.any? %>
+      <%= link_to "All games →", games_path, class: "text-sm font-semibold text-pine-800 underline-offset-4 hover:underline dark:text-pine-400" %>
+    <% end %>
   </div>
 
   <% if @games.any? %>
@@ -23,7 +25,7 @@
     <div data-scoreboard-empty class="mt-5 rounded-2xl border border-dashed border-pine-600/40 bg-white p-8 dark:bg-neutral-800">
       <p class="text-lg font-semibold">No games yet this season.</p>
       <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">Check back when the schedule is ready.</p>
-      <%= link_to "Browse games →", games_path, class: "mt-4 inline-block font-semibold text-pine-800 underline-offset-4 hover:underline dark:text-pine-400" %>
+      <%= link_to "Join the conversation →", threads_path, class: "mt-4 inline-block font-semibold text-pine-800 underline-offset-4 hover:underline dark:text-pine-400" %>
     </div>
   <% end %>
 </section>
