@@ -15,7 +15,7 @@ const GameCarousel = vm.runInNewContext(`${source}\nGameCarousel`, {
   window: { matchMedia: () => ({ matches: reducedMotion }) }
 })
 
-test("empty dashboard carousel disconnects without control targets", () => {
+test("empty scoreboard carousel disconnects without control targets", () => {
   const carousel = new GameCarousel()
   carousel.hasTrackTarget = false
   carousel.hasPreviousTarget = false
@@ -29,7 +29,7 @@ test("empty dashboard carousel disconnects without control targets", () => {
   assert.doesNotThrow(() => carousel.disconnect())
 })
 
-test("dashboard arrows scroll by one card and gap without snapping to a slide", () => {
+test("scoreboard arrows scroll by one card and gap without snapping to a slide", () => {
   const calls = []
   const carousel = new GameCarousel()
   carousel.trackTarget = {

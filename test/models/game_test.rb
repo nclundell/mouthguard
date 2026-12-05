@@ -54,10 +54,10 @@ class GameTest < ActiveSupport::TestCase
     assert_nil streams.first.at_css("template [data-picks-side]")
   end
 
-  test "broadcasts dashboard scoreboard replacement independently of games cards" do
+  test "broadcasts scoreboard scoreboard replacement independently of games cards" do
     game = Game.create!(cfbd_id: 104, season: Current.season, notes: "Before", start: 1.hour.ago)
 
-    streams = capture_turbo_stream_broadcasts("dashboard_games") do
+    streams = capture_turbo_stream_broadcasts("scoreboard_games") do
       game.update!(notes: "After", away_points: 7, home_points: 14, completed: true)
     end
 
@@ -77,7 +77,7 @@ class GameTest < ActiveSupport::TestCase
 
     hero_streams = capture_turbo_stream_broadcasts(game) do
       assert_turbo_stream_broadcasts "games", count: 0 do
-        assert_turbo_stream_broadcasts "dashboard_games", count: 0 do
+        assert_turbo_stream_broadcasts "scoreboard_games", count: 0 do
           game.update!(notes: "Before")
           Game.transaction do
             game.update!(notes: "Discarded")

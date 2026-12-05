@@ -13,11 +13,11 @@
   </div>
 
   <% if @games.any? %>
-    <%= turbo_stream_from "dashboard_games" %>
+    <%= turbo_stream_from "scoreboard_games" %>
     <%= render layout: "shared/carousel", locals: { controller: "game-carousel", track_label: "Games scoreboard", wrapper_class: "mt-5", track_class: "gap-4" } do %>
       <% @games.each do |game| %>
         <div data-game-carousel-target="slide" data-featured="<%= game == @featured_game %>" class="w-[min(80vw,20rem)] shrink-0 self-center rounded-xl">
-          <%= render "dashboard/scoreboard_game", game: game %>
+          <%= render "scoreboard/scoreboard_game", game: game %>
         </div>
       <% end %>
     <% end %>

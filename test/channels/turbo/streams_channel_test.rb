@@ -10,14 +10,14 @@ class Turbo::StreamsChannelTest < ActionCable::Channel::TestCase
     assert_equal 1, Turbo::StreamsChannel.ancestors.count { |ancestor| ancestor == TurboStreamAuthorization }
   end
 
-  test "guest receives public dashboard updates" do
+  test "guest receives public scoreboard updates" do
     stub_connection(current_user: nil)
-    subscribe signed_stream_name: Turbo::StreamsChannel.signed_stream_name([ "dashboard_games" ])
+    subscribe signed_stream_name: Turbo::StreamsChannel.signed_stream_name([ "scoreboard_games" ])
 
     assert subscription.confirmed?
-    assert_has_stream "dashboard_games"
-    assert_broadcast_on "dashboard_games", "<turbo-stream action='replace'></turbo-stream>" do
-      ActionCable.server.broadcast "dashboard_games", "<turbo-stream action='replace'></turbo-stream>"
+    assert_has_stream "scoreboard_games"
+    assert_broadcast_on "scoreboard_games", "<turbo-stream action='replace'></turbo-stream>" do
+      ActionCable.server.broadcast "scoreboard_games", "<turbo-stream action='replace'></turbo-stream>"
     end
   end
 
@@ -32,6 +32,14 @@ class Turbo::StreamsChannelTest < ActionCable::Channel::TestCase
   test "guest cannot subscribe to the games stream" do
     stub_connection(current_user: nil)
     subscribe signed_stream_name: Turbo::StreamsChannel.signed_stream_name([ "games" ])
+
+    assert subscription.rejected?
+    assert_no_streams
+  end
+
+  test "guest cannot subscribe to the former public stream" do
+    stub_connection(current_user: nil)
+    subscribe signed_stream_name: Turbo::StreamsChannel.signed_stream_name([ "dashboard_games" ])
 
     assert subscription.rejected?
     assert_no_streams
@@ -56,7 +64,7 @@ class Turbo::StreamsChannelTest < ActionCable::Channel::TestCase
 
   test "guest cannot subscribe with an invalid signature" do
     stub_connection(current_user: nil)
-    subscribe signed_stream_name: "dashboard_games"
+    subscribe signed_stream_name: "scoreboard_games"
 
     assert subscription.rejected?
     assert_no_streams

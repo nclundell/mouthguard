@@ -48,7 +48,7 @@ function connect(slides) {
   return { slides, calls, context: carousel.contextTarget.textContent }
 }
 
-test("dashboard connects to earliest live even with an earlier final", () => {
+test("scoreboard connects to earliest live even with an earlier final", () => {
   const result = connect([
     slide(1, "final", "2026-01-01T00:00:00Z", 100),
     slide(2, "live", "2026-01-02T00:00:00Z", 400),
@@ -59,7 +59,7 @@ test("dashboard connects to earliest live even with an earlier final", () => {
   assert.match(result.context, /Live now/)
 })
 
-test("dashboard connects to latest finished kickoff ahead of upcoming games", () => {
+test("scoreboard connects to latest finished kickoff ahead of upcoming games", () => {
   const result = connect([
     slide(1, "final", "2026-01-01T00:00:00Z", 100),
     slide(2, "final", "2026-01-02T00:00:00Z", 400),
@@ -70,7 +70,7 @@ test("dashboard connects to latest finished kickoff ahead of upcoming games", ()
   assert.equal(result.context, "Latest results")
 })
 
-test("dashboard leaves upcoming-only slate at its default scroll position", () => {
+test("scoreboard leaves upcoming-only slate at its default scroll position", () => {
   const result = connect([
     slide(1, "upcoming", "2026-01-01T00:00:00Z", 100),
     slide(2, "upcoming", null, 400)

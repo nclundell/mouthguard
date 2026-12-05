@@ -1,22 +1,31 @@
 require "test_helper"
 
-class DashboardTest < ActionDispatch::IntegrationTest
+class ScoreboardTest < ActionDispatch::IntegrationTest
+  test "scoreboard remains at the root URL" do
+    assert_equal "/", root_path
+
+    get "/"
+
+    assert_response :success
+    assert_select "h2#scoreboard-heading", text: "Scoreboard"
+  end
+
   test "scoreboard keeps kickoff chronology while featuring the earliest live game" do
     now = Time.current
-    later_live = dashboard_game("Later live", start: now - 1.hour, period: "3", clock: "08:40")
-    earliest_live = dashboard_game("Earliest live", start: now - 3.hours, period: "2", clock: "04:12")
-    upcoming = dashboard_game("Upcoming", start: now + 1.day)
-    final = dashboard_game("Final", start: now - 1.day, completed: true)
-    older_final = dashboard_game("Older final", start: now - 2.days, completed: true)
-    recent_final = dashboard_game("Recent final", start: now - 2.hours, status: "completed")
-    dashboard_game("Other season", start: now - 4.hours, season: Current.season - 1)
+    later_live = scoreboard_game("Later live", start: now - 1.hour, period: "3", clock: "08:40")
+    earliest_live = scoreboard_game("Earliest live", start: now - 3.hours, period: "2", clock: "04:12")
+    upcoming = scoreboard_game("Upcoming", start: now + 1.day)
+    final = scoreboard_game("Final", start: now - 1.day, completed: true)
+    older_final = scoreboard_game("Older final", start: now - 2.days, completed: true)
+    recent_final = scoreboard_game("Recent final", start: now - 2.hours, status: "completed")
+    scoreboard_game("Other season", start: now - 4.hours, season: Current.season - 1)
     sign_in_as users(:one)
 
     get root_path
 
     assert_response :success
     assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", 2 do |sources|
-      assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), "dashboard_games" ],
+      assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), "scoreboard_games" ],
         sources.map { |source| Turbo.signed_stream_verifier.verified(source["signed-stream-name"]) }
     end
     assert_select "[data-controller=game-carousel] [data-game-carousel-target=track] > [data-game-carousel-target=slide]" do |slides|
@@ -51,8 +60,8 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard clips outer overflow while keeping its track scrollable" do
-    dashboard_game("First", start: 1.day.from_now)
-    dashboard_game("Second", start: 2.days.from_now)
+    scoreboard_game("First", start: 1.day.from_now)
+    scoreboard_game("Second", start: 2.days.from_now)
 
     get root_path
 
@@ -62,11 +71,11 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard focuses latest finished game when no games are live" do
-    dashboard_game("Next up", start: 1.day.from_now)
-    dashboard_game("Later", start: 2.days.from_now)
-    unknown = dashboard_game("TBD")
-    finished = dashboard_game("Finished", start: 1.day.ago, status: "completed")
-    recent = dashboard_game("Recent finished", start: 1.hour.ago, completed: true)
+    scoreboard_game("Next up", start: 1.day.from_now)
+    scoreboard_game("Later", start: 2.days.from_now)
+    unknown = scoreboard_game("TBD")
+    finished = scoreboard_game("Finished", start: 1.day.ago, status: "completed")
+    recent = scoreboard_game("Recent finished", start: 1.hour.ago, completed: true)
     sign_in_as users(:one)
 
     get root_path
@@ -81,8 +90,8 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard leaves upcoming-only slate without a featured game" do
-    dashboard_game("Future", start: 1.day.from_now)
-    dashboard_game("TBD")
+    scoreboard_game("Future", start: 1.day.from_now)
+    scoreboard_game("TBD")
 
     get root_path
 
@@ -92,7 +101,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
   test "scoreboard truncates long bowl names while retaining the full title" do
     name = "A Very Long Bowl Name That Would Otherwise Wrap Across Multiple Lines"
-    game = dashboard_game(name, start: 1.day.from_now)
+    game = scoreboard_game(name, start: 1.day.from_now)
     sign_in_as users(:one)
 
     get root_path
@@ -102,9 +111,9 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
   test "scoreboard puts unscheduled games last and breaks equal kickoffs by id" do
     kickoff = 1.day.from_now
-    first = dashboard_game("First", start: kickoff)
-    second = dashboard_game("Second", start: kickoff)
-    unknown = dashboard_game("Unknown")
+    first = scoreboard_game("First", start: kickoff)
+    second = scoreboard_game("Second", start: kickoff)
+    unknown = scoreboard_game("Unknown")
     sign_in_as users(:one)
 
     get root_path
@@ -115,9 +124,9 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard focuses newest final when only completed games remain" do
-    dashboard_game("Older final", start: 2.days.ago, completed: true)
-    dashboard_game("Newest final", start: 1.day.ago, completed: true)
-    dashboard_game("Unknown final", completed: true)
+    scoreboard_game("Older final", start: 2.days.ago, completed: true)
+    scoreboard_game("Newest final", start: 1.day.ago, completed: true)
+    scoreboard_game("Unknown final", completed: true)
     sign_in_as users(:one)
 
     get root_path
@@ -129,13 +138,13 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "replacement card changes scoreboard metadata from live to final" do
-    game = dashboard_game("Finishing game", start: 2.hours.ago)
+    game = scoreboard_game("Finishing game", start: 2.hours.ago)
     sign_in_as users(:one)
     get root_path
 
     assert_select "#game_#{game.id}[data-scoreboard-status=live]"
     game.update!(completed: true)
-    card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "dashboard/scoreboard_game", locals: { game: game })).at_css("a")
+    card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "scoreboard/scoreboard_game", locals: { game: game })).at_css("a")
 
     assert_equal "game_#{game.id}", card["id"]
     assert_equal "final", card["data-scoreboard-status"]
@@ -146,7 +155,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
   test "scoreboard renders overtime periods and totals without duplicate scores" do
     away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away", abbreviation: "AWY")
     home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home", abbreviation: "HME")
-    game = dashboard_game("Overtime Bowl", away: away, home: home, completed: true,
+    game = scoreboard_game("Overtime Bowl", away: away, home: home, completed: true,
                           away_line_scores: [ 7, 0, 3, 10, 3, 2 ], home_line_scores: [ 0, 7, 7, 3, 6 ],
                           away_points: 25, home_points: 23, start: 1.day.ago)
     sign_in_as users(:one)
@@ -171,7 +180,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
                         logos: [ "https://example.com/logos-dark/away.png", "https://example.com/logos/away.png" ])
     home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home", abbreviation: "HME",
                         logos: [ "https://example.com/logos/home.png", "https://example.com/logos-dark/home.png" ])
-    game = dashboard_game("Logo Bowl", away: away, home: home, away_points: 7, home_points: 10)
+    game = scoreboard_game("Logo Bowl", away: away, home: home, away_points: 7, home_points: 10)
     sign_in_as users(:one)
 
     get root_path
@@ -190,7 +199,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away", logos: [])
     home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home",
                         logos: [ "https://example.com/logos/home.png" ])
-    game = dashboard_game("One Logo", away: away, home: home)
+    game = scoreboard_game("One Logo", away: away, home: home)
     sign_in_as users(:one)
 
     get root_path
@@ -203,8 +212,8 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard shows totals only or VS with missing teams and line scores" do
-    scored = dashboard_game("Scores only", away_points: 0, home_points: 14)
-    unknown = dashboard_game("No scores")
+    scored = scoreboard_game("Scores only", away_points: 0, home_points: 14)
+    unknown = scoreboard_game("No scores")
     sign_in_as users(:one)
 
     get root_path
@@ -220,7 +229,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard has an empty state when the current season has no games" do
-    dashboard_game("Old Bowl", season: Current.season - 1)
+    scoreboard_game("Old Bowl", season: Current.season - 1)
     sign_in_as users(:one)
 
     get root_path
@@ -232,14 +241,14 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "section[aria-labelledby='scoreboard-heading'] a[href=?]", games_path, text: "All games →", count: 0
   end
 
-  test "desktop navigation lists dashboard before games and picks" do
+  test "desktop navigation lists scoreboard before games and picks" do
     sign_in_as users(:one)
 
     get root_path
 
     assert_response :success
     assert_select "header nav[aria-label='Main navigation'] > a" do |links|
-      assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+      assert_equal %w[Scoreboard Games Picks Leaders Legends Threads], links.map(&:text)
       assert_equal root_path, links.first["href"]
     end
   end
@@ -254,7 +263,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "signed-in dashboard does not embed general comments" do
+  test "signed-in scoreboard does not embed general comments" do
     Comment.create!(user: users(:one), body: "General discussion")
     sign_in_as users(:one)
 
@@ -307,7 +316,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "header [data-theme-system]", 0
     assert_select "header a", text: "Mouthguard", count: 0
     assert_select "header nav[aria-label='Main navigation']", 1
-    assert_select "header nav[aria-label='Main navigation'] > a[href=?]", root_path, text: "Dashboard", count: 1
+    assert_select "header nav[aria-label='Main navigation'] > a[href=?]", root_path, text: "Scoreboard", count: 1
     assert_select "details.hidden.sm\\:block[data-close-on-outside]", 1 do
       assert_select "summary.h-11.w-40.border.border-transparent.text-neutral-100[class~='hover:border-pine-500'][class~='hover:bg-neutral-800']:not(.bg-pine-900):not(.bg-pine-950):not([class~='border-pine-900'])[class*='focus-visible:']", text: /Pat Example/
       assert_select "summary > span.min-w-0.flex-1.truncate[title='Pat Example']", text: "Pat Example"
@@ -329,7 +338,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
       assert_select "div.absolute.inset-x-0.top-full.w-full.z-20:not(.mt-2):not(.w-56)" do
         assert_select "div.mx-auto.max-w-6xl.px-5" do
           assert_select "nav[aria-label='Mobile navigation']", 1
-          assert_select "nav[aria-label='Mobile navigation'] > a[href=?]", root_path, text: "Dashboard", count: 1
+          assert_select "nav[aria-label='Mobile navigation'] > a[href=?]", root_path, text: "Scoreboard", count: 1
           assert_select "[data-theme-toggle]", 0
           assert_select "form[action=?][method=post]", session_path do
             assert_select "button", text: "Sign Out"
@@ -377,7 +386,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "details.sm\\:hidden" do
       assert_select "nav[aria-label='Mobile navigation'] > a" do |links|
-        assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+        assert_equal %w[Scoreboard Games Picks Leaders Legends Threads], links.map(&:text)
         assert_equal root_path, links.first["href"]
       end
       assert_select "nav + br + hr + br + div.flex.items-center", text: /Pat Example/
@@ -424,8 +433,8 @@ class DashboardTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "anonymous visitor sees the public dashboard and shared navigation" do
-    game = dashboard_game("Visitor Bowl", start: 1.day.from_now)
+  test "anonymous visitor sees the public scoreboard and shared navigation" do
+    game = scoreboard_game("Visitor Bowl", start: 1.day.from_now)
 
     get root_path
 
@@ -434,11 +443,11 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "head link[rel=stylesheet][href*='lexxy']", count: 1
     assert_select "#game_#{game.id} h3", text: "Visitor Bowl"
     assert_select "turbo-cable-stream-source[channel='Turbo::StreamsChannel']", 1 do |sources|
-      assert_equal "dashboard_games", Turbo.signed_stream_verifier.verified(sources.first["signed-stream-name"])
+      assert_equal "scoreboard_games", Turbo.signed_stream_verifier.verified(sources.first["signed-stream-name"])
     end
     assert_select "header div.text-neutral-100 > svg[data-icon=mouthguard][aria-hidden=true] + span", text: "Mouthguard", count: 1
     assert_select "header nav[aria-label='Main navigation'] > a" do |links|
-      assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+      assert_equal %w[Scoreboard Games Picks Leaders Legends Threads], links.map(&:text)
       assert_equal root_path, links.first["href"]
     end
     assert_select "header [data-theme-toggle]", count: 1
@@ -447,7 +456,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_select "header details.sm\\:hidden", count: 1 do
       assert_select "summary span.sr-only", text: "Open navigation menu"
       assert_select "nav[aria-label='Mobile navigation'] > a" do |links|
-        assert_equal %w[Dashboard Games Picks Leaders Legends Threads], links.map(&:text)
+        assert_equal %w[Scoreboard Games Picks Leaders Legends Threads], links.map(&:text)
         assert_equal root_path, links.first["href"]
       end
       assert_select "nav + br + hr + br + a[href=?]", new_session_path, text: "Sign In", count: 1
@@ -526,7 +535,7 @@ class DashboardTest < ActionDispatch::IntegrationTest
 
   private
 
-  def dashboard_game(notes, **attributes)
+  def scoreboard_game(notes, **attributes)
     Game.create!({ cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, notes: notes }.merge(attributes))
   end
 end
