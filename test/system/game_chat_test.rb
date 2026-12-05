@@ -60,7 +60,9 @@ class GameChatTest < ApplicationSystemTestCase
     assert_equal before.fetch("composerTop"), after.fetch("composerTop"), "composer should not move with feed content"
     assert_equal before.fetch("pageScrollY"), after.fetch("pageScrollY"), "feed scroll should not scroll the page"
 
-    execute_script("arguments[0].scrollIntoView({ block: 'end' })", post_button)
+    # Scrolling to the button must finish before checking geometry, even with smooth scrolling enabled.
+    execute_script("document.documentElement.style.scrollBehavior = 'smooth'")
+    execute_script("arguments[0].scrollIntoView({ behavior: 'instant', block: 'end' })", post_button)
     geometry = evaluate_script(<<~JS)
       (() => {
         const panel = document.querySelector("section#comments.game-chat").getBoundingClientRect();
@@ -71,14 +73,19 @@ class GameChatTest < ApplicationSystemTestCase
         return {
           editorInsidePanel: inside(editor),
           buttonInsidePanel: inside(button),
-          buttonInViewport: button.top >= 0 && button.bottom <= innerHeight &&
-            button.left >= 0 && button.right <= innerWidth
+          button: button.toJSON(),
+          viewport: { width: innerWidth, height: innerHeight, scrollY }
         };
       })()
     JS
 
     assert geometry.fetch("editorInsidePanel"), "editor should stay inside the rounded chat panel"
     assert geometry.fetch("buttonInsidePanel"), "Post button should stay inside the rounded chat panel"
-    assert geometry.fetch("buttonInViewport"), "Post button should be reachable without clipping"
+    button = geometry.fetch("button")
+    viewport = geometry.fetch("viewport")
+    tolerance = 1 # CSS pixel; accommodates subpixel rounding at the viewport edge.
+    assert button.fetch("top") >= -tolerance && button.fetch("bottom") <= viewport.fetch("height") + tolerance &&
+      button.fetch("left") >= -tolerance && button.fetch("right") <= viewport.fetch("width") + tolerance,
+      "Post button should be within #{tolerance} CSS px of viewport bounds: #{geometry.inspect}"
   end
 end
