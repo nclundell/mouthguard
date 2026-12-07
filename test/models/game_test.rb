@@ -40,7 +40,7 @@ class GameTest < ActiveSupport::TestCase
     game = Game.create!(cfbd_id: 102, notes: "Before", start: 1.hour.ago)
 
     streams = capture_turbo_stream_broadcasts(game) do
-      game.update!(notes: "After", away_points: 7, home_points: 14, status: "completed")
+      game.update!(notes: "After", away_points: 7, home_points: 14, completed: true)
     end
 
     assert_equal 1, streams.size
@@ -50,7 +50,7 @@ class GameTest < ActiveSupport::TestCase
     assert_equal "After", hero.at_css("#matchup-title").text
     assert_equal "7", hero.at_css("[data-matchup] tbody tr:first-child td:last-child").text
     assert_equal "14", hero.at_css("[data-matchup] tbody tr:last-child td:last-child").text
-    assert_equal "Final", hero.at_css("[data-game-status]").text
+    assert_equal "FINAL", hero.at_css("[data-game-status]").text
     assert_nil streams.first.at_css("template [data-picks-side]")
   end
 
