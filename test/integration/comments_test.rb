@@ -154,11 +154,12 @@ class CommentsTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_response :success
-    assert_select "[data-picks-side] p", text: "Picks hidden until kickoff", count: 2
+    assert_select "[data-picks-side]", count: 0
+    assert_select "main", text: "Picks hidden until kickoff", count: 0
     assert_select "#game_hero_#{game.id} h1#matchup-title", text: "Game", count: 1
     assert_select "#comments > .comments-header > div#comments-heading[class='text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100']", text: "Trash Talk", count: 1
     assert_select "main h1", text: "Trash Talk", count: 0
-    assert_select "[data-picks-layout] > [data-game-content]:nth-child(2) > section#game_hero_#{game.id} + section[data-comments]", count: 1
+    assert_select "[data-picks-layout] > [data-game-content]:first-child > section#game_hero_#{game.id} + section[data-comments]", count: 1
     assert_select "[data-picks-layout] > section[data-comments]", count: 0
     assert_select "section[data-comments] [data-comment-id=?]", comment.id.to_s, count: 1
     assert_select "#comments_list > li > hr", count: 1

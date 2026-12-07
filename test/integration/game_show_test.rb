@@ -12,7 +12,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
       assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), game.to_gid_param, "game_comments_#{game.id}" ],
                    sources.map { |source| Turbo.signed_stream_verifier.verified(source["signed-stream-name"]) }
     end
-    assert_select "[data-picks-layout] > [data-game-content][class~='min-w-0']:nth-child(2)" do
+    assert_select "[data-picks-layout] > [data-game-content][class~='min-w-0']:first-child" do
       assert_select "> section#game_hero_#{game.id}[aria-labelledby='matchup-title']:first-child + section[data-comments]", count: 1
     end
     assert_select "[data-picks-layout] > section[data-comments]", count: 0
@@ -29,14 +29,11 @@ class GameShowTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_response :success
-    assert_select "[data-picks-side='away'], [data-picks-side='home']", count: 2 do
-      assert_select "p", text: "Picks hidden until kickoff", count: 2
-      assert_select "ul", count: 0
-    end
-    assert_select "[data-picks-side='away'][aria-label='Away picks'][class~='hidden'][class~='lg:block']", count: 1
-    assert_select "[data-picks-side='home'][aria-label='Home picks'][class~='hidden'][class~='lg:block']", count: 1
-    assert_select "[data-picks-side] h2", count: 0
-    assert_select "[data-picks-side]", text: /Hidden Picker|Secret Away|Secret Home|one@example.com/, count: 0
+    assert_select "[data-picks-side]", count: 0
+    assert_select "[data-picks-layout][class~='max-w-3xl'][class~='mx-auto'][class~='w-full']", count: 1
+    assert_select "[data-picks-layout][class*='lg:grid-cols-']", count: 0
+    assert_select "main", text: /Hidden Picker|one@example.com/, count: 0
+    assert_select "main", text: "Picks hidden until kickoff", count: 0
     assert_select "[data-mobile-picks]", count: 0
     assert_select "[data-matchup]", count: 1
   end
@@ -50,11 +47,10 @@ class GameShowTest < ActionDispatch::IntegrationTest
 
     get game_path(game)
 
-    assert_select "[data-picks-side] p", text: "Picks hidden until kickoff", count: 2
-    assert_select "[data-picks-side] ul", count: 0
-    assert_select "[data-picks-side]", text: /Unknown Picker/, count: 0
-    assert_select "[data-picks-side='away'][aria-label='Away picks'][class~='hidden'][class~='lg:block']", count: 1
-    assert_select "[data-picks-side='home'][aria-label='Home picks'][class~='hidden'][class~='lg:block']", count: 1
+    assert_select "[data-picks-side]", count: 0
+    assert_select "[data-picks-layout][class~='max-w-3xl'][class~='mx-auto']", count: 1
+    assert_select "[data-picks-layout][class*='lg:grid-cols-']", count: 0
+    assert_select "main", text: /Unknown Picker|Picks hidden until kickoff/, count: 0
     assert_select "[data-mobile-picks]", count: 0
   end
 
@@ -77,7 +73,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
         assert_select "> section[aria-labelledby='matchup-title'][class*='rounded-2xl'][class*='border'][class*='bg-white']:first-child" do
           assert_select "> [data-matchup-header]:first-child + [data-matchup-content]", count: 1
           assert_select "> [data-matchup-header] > #matchup-title", count: 1
-          assert_select "> [data-matchup-header] > [data-kickoff]", count: 1
+          assert_select "> [data-matchup-header] > p > [data-kickoff]", count: 1
           assert_select "> [data-matchup-content] [data-matchup]", count: 1
         end
         assert_select "> section[data-comments]:last-child", count: 1
@@ -116,20 +112,20 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_equal "font/ttf", response.media_type
   end
 
-  test "locked game without selections keeps both side panels empty" do
+  test "locked game without selections omits both side panels and centers content" do
     game = Game.create!(cfbd_id: 92_009, start: 1.hour.ago)
     sign_in_as users(:one)
 
     get game_path(game)
 
-    assert_select "[data-picks-side] p", count: 0
-    assert_select "[data-picks-side] ul", count: 0
-    assert_select "[data-picks-side='away'][aria-label='Away picks'][class~='hidden'][class~='lg:block']", count: 1
-    assert_select "[data-picks-side='home'][aria-label='Home picks'][class~='hidden'][class~='lg:block']", count: 1
+    assert_select "[data-picks-side]", count: 0
+    assert_select "[data-picks-layout][class~='max-w-3xl'][class~='mx-auto'][class~='w-full']", count: 1
+    assert_select "[data-picks-layout][class*='lg:grid-cols-']", count: 0
+    assert_select "[data-picks-layout] > [data-game-content]:only-child", count: 1
     assert_select "[data-mobile-picks]", count: 0
   end
 
-  test "locked game ignores unselected picks and leaves the other side empty" do
+  test "locked game ignores unselected picks and omits the other side" do
     away = Team.create!(cfbd_id: 92_010, school: "Away School")
     home = Team.create!(cfbd_id: 92_011, school: "Home School")
     game = Game.create!(cfbd_id: 92_012, away: away, home: home, start: 1.hour.ago)
@@ -142,10 +138,25 @@ class GameShowTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_select "[data-picks-side='away'] ul li", text: "Away Fan", count: 1
-    assert_select "[data-picks-side='home'] p", count: 0
-    assert_select "[data-picks-side='home'] ul", count: 0
+    assert_select "[data-picks-side='home']", count: 0
+    assert_includes css_select("[data-picks-layout]").sole["class"], "lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]"
     assert_select "[data-picks-side]", text: /No Selection Fan/, count: 0
     assert_select "[data-mobile-picks]", count: 0
+  end
+
+  test "locked game with only home picks renders home panel beside content" do
+    home = Team.create!(cfbd_id: 92_014, school: "Home School")
+    game = Game.create!(cfbd_id: 92_015, home: home, start: 1.hour.ago)
+    users(:one).update!(display_name: "Home Fan")
+    Pick.create!(game: game, user: users(:one), team: home)
+    sign_in_as users(:one)
+
+    get game_path(game)
+
+    assert_select "[data-picks-side='away']", count: 0
+    assert_select "[data-picks-layout] > [data-game-content]:first-child", count: 1
+    assert_select "[data-picks-side='home'] ul li", text: "Home Fan", count: 1
+    assert_includes css_select("[data-picks-layout]").sole["class"], "lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]"
   end
 
   test "matchup shows bowl title, teams, box-score totals, kickoff and broadcast" do
@@ -154,7 +165,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     home = Team.create!(cfbd_id: 91_002, school: "Home School", logos: [ "https://example.com/logos/48/home.png" ])
     kickoff = Time.zone.local(2026, 12, 20, 18, 30)
     game = Game.create!(cfbd_id: 91_003, notes: "Championship Bowl", away: away, home: home,
-                        away_points: 0, home_points: 42, start: kickoff, tv: "ESPN")
+                        away_points: 0, home_points: 42, period: "1", clock: "14:00", start: kickoff, tv: "ESPN")
     sign_in_as users(:one)
 
     get game_path(game)
@@ -180,13 +191,15 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "img[src='https://example.com/logos/48/away.png'][alt='']", count: 1
     assert_select "img[src='https://example.com/logos-dark/48/away.png'][alt='']", count: 1
     assert_select "img[src='https://example.com/logos/48/home.png'][alt='']", count: 1
-    assert_select "h1#matchup-title + time[data-kickoff][datetime=?][data-controller='local-time']", kickoff.iso8601
-    assert_select "[data-matchup] table + [data-game-status]", text: "Upcoming"
-    assert_select "[data-broadcast]", text: "ESPN"
-    assert_select "[data-matchup-content] div[class~='mt-5'][class~='pt-4'][class~='sm:mt-8'][class~='sm:pt-6'] > [data-broadcast]", count: 1
+    assert_select "h1#matchup-title + p > time[data-kickoff][datetime=?][data-controller='local-time']", kickoff.iso8601
+    assert_select "[data-matchup] [data-game-status]", count: 0
+    assert_select "[data-matchup-header] > p", text: /Dec 20, 2026 at 6:30 PM\s*\|\s*ESPN/
+    assert_select "[data-matchup-header] > p > time[data-kickoff] + [data-broadcast]", text: "ESPN", count: 1
+    assert_select "[data-matchup-content] [data-broadcast]", count: 0
+    assert_select "[data-matchup-content] div[class~='mt-5'][class~='border-t']", count: 0
     assert_select "[data-matchup] [data-broadcast]", count: 0
     assert_select "[data-kickoff]", count: 1
-    assert_select "[data-game-status]", count: 1
+    assert_select "[data-game-status]", count: 0
     assert_select "[data-matchup]", text: /VS/, count: 0
   end
 
@@ -203,12 +216,16 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "[data-team='home']", text: /TBD/
     assert_select "[data-team] div[aria-hidden='true'][class~='size-12'][class~='sm:size-24']", count: 2
     assert_select "[data-matchup] > span.text-2xl.font-black[class~='sm:text-4xl']", text: "VS"
+    assert_select "[data-matchup].overflow-x-auto", count: 0
+    assert_select "[data-matchup] .overflow-x-auto", count: 0
     assert_select "[data-matchup] table", count: 0
-    assert_select "[data-matchup] span + [data-game-status]", text: "Upcoming"
+    assert_select "[data-matchup] [data-game-status]", count: 0
     assert_select "[data-score]", count: 0
     assert_select "time", count: 0
-    assert_select "h1#matchup-title + [data-kickoff]", text: "Kickoff TBD"
-    assert_select "[data-broadcast]", count: 0
+    assert_select "h1#matchup-title + p", text: /Kickoff TBD\s*\|\s*TBD/
+    assert_select "[data-matchup-header] > p > [data-kickoff]", text: "Kickoff TBD"
+    assert_select "[data-matchup-header] > p > [data-kickoff] + [data-broadcast]", text: "TBD", count: 1
+    assert_select "[data-matchup-content] [data-broadcast]", count: 0
     assert_select "img", count: 0
   end
 
@@ -223,6 +240,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_response :success
+    assert_select "[data-matchup]:not(.overflow-x-auto) > div.overflow-x-auto > table[aria-label='Box score']", count: 1
     assert_select "[data-matchup] table[aria-label='Box score']" do
       assert_select "thead th[scope='col']", text: "1"
       assert_select "thead th[scope='col']", text: "2"
@@ -270,26 +288,54 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "[data-team] [data-score]", count: 0
   end
 
-  test "live games show period and clock beneath matchup and partial scores do not masquerade as a result" do
+  test "live games with partial scores keep VS with status beneath it" do
     game = Game.create!(cfbd_id: 91_005, start: 1.hour.ago, completed: false,
                         status: "in_progress", period: "2", clock: "08:34", away_points: 7)
     sign_in_as users(:one)
 
     get game_path(game)
 
-    assert_select "[data-matchup] span + [data-game-status]", text: "Live · Period 2 · 08:34"
-    assert_select "[data-matchup] > span", text: "VS"
+    assert_select "[data-matchup] > span + [data-game-status]", text: "Period 2 · 08:34", count: 1
+    assert_select "[data-matchup] > span", text: "VS", count: 1
+    assert_select "[data-score]", count: 0
+    assert_select "[data-matchup] table[aria-label='Box score']", count: 0
+    assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?]", game.start.iso8601
+    assert_equal "in_progress", game.reload.status
+  end
+
+  test "live games without score data show status beneath VS" do
+    game = Game.create!(cfbd_id: 91_022, start: 1.hour.ago, status: "in_progress",
+                        period: "2", clock: "08:34")
+    sign_in_as users(:one)
+
+    get game_path(game)
+
+    assert_select "[data-matchup] > span + [data-game-status]", text: "Period 2 · 08:34", count: 1
+    assert_select "[data-matchup] > span", text: "VS", count: 1
+    assert_select "[data-matchup] table[aria-label='Box score']", count: 0
     assert_select "[data-score]", count: 0
   end
 
-  test "live games without period or clock show live beneath box score" do
+  test "live games show period and clock beneath box score" do
+    game = Game.create!(cfbd_id: 91_020, start: 1.hour.ago, status: "in_progress",
+                        period: "2", clock: "08:34", away_points: 7, home_points: 3)
+    sign_in_as users(:one)
+
+    get game_path(game)
+
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "Period 2 · 08:34", count: 1
+    assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?]", game.start.iso8601
+  end
+
+  test "live games without period or clock omit status beneath box score" do
     game = Game.create!(cfbd_id: 91_017, start: 1.hour.ago, status: "in_progress",
                         away_points: 7, home_points: 3)
     sign_in_as users(:one)
 
     get game_path(game)
 
-    assert_select "[data-matchup] table + [data-game-status]", text: "Live"
+    assert_select "[data-matchup] table[aria-label='Box score']", count: 1
+    assert_select "[data-game-status]", count: 0
   end
 
   test "live games with only a period show it beneath box score" do
@@ -299,7 +345,8 @@ class GameShowTest < ActionDispatch::IntegrationTest
 
     get game_path(game)
 
-    assert_select "[data-matchup] table + [data-game-status]", text: "Live · Period 2"
+    assert_select "[data-matchup] table[aria-label='Box score']", count: 1
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "Period 2", count: 1
   end
 
   test "live games with only a clock show it beneath box score" do
@@ -309,30 +356,46 @@ class GameShowTest < ActionDispatch::IntegrationTest
 
     get game_path(game)
 
-    assert_select "[data-matchup] table + [data-game-status]", text: "Live · 08:34"
+    assert_select "[data-matchup] table[aria-label='Box score']", count: 1
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "08:34", count: 1
   end
 
-  test "completed games show final status" do
+  test "completed games show final beneath box score" do
     game = Game.create!(cfbd_id: 91_006, start: 1.day.ago, completed: true,
-                        away_points: 21, home_points: 17)
+                        period: "4", clock: "00:00", away_points: 21, home_points: 17)
     sign_in_as users(:one)
 
     get game_path(game)
 
-    assert_select "[data-matchup] table + [data-game-status]", text: "Final"
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "FINAL", count: 1
+    assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?]", game.start.iso8601
+    assert_select "[data-matchup-header] > p", text: /\|\s*TBD/
     assert_select "[data-matchup] tbody tr:first-child td:last-child", text: "21"
     assert_select "[data-matchup] tbody tr:last-child td:last-child", text: "17"
     assert_select "[data-team] [data-score]", count: 0
   end
 
-  test "completed status shows final when completed flag is false" do
+  test "completed status without completed flag does not show final" do
     game = Game.create!(cfbd_id: 91_007, start: 1.day.ago, completed: false, status: "completed")
     sign_in_as users(:one)
 
     get game_path(game)
 
     assert_response :success
-    assert_select "[data-matchup] span + [data-game-status]", text: "Final"
+    assert_select "[data-matchup] > span", text: "VS"
+    assert_select "[data-matchup] > span", text: "VS"
+    assert_select "[data-matchup] [data-game-status]", count: 0
+    assert_equal "completed", game.reload.status
+  end
+
+  test "completed game without scores or kickoff shows final under VS" do
+    game = Game.create!(cfbd_id: 91_021, completed: true)
+    sign_in_as users(:one)
+
+    get game_path(game)
+
+    assert_select "[data-matchup] > span + [data-game-status]", text: "FINAL", count: 1
+    assert_select "[data-matchup-header] > p", text: /Kickoff TBD\s*\|\s*TBD/
   end
 
   test "malformed logo entries are ignored when selecting images and fallback" do

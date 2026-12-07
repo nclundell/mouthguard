@@ -4,6 +4,8 @@
 <% if period_count.positive? || (!game.away_points.nil? && !game.home_points.nil?) || (local_assigns[:show_partial_scores] && (!game.away_points.nil? || !game.home_points.nil?)) %>
   <% if local_assigns[:compact] %>
     <div class="min-w-0 overflow-x-auto px-4">
+  <% else %>
+    <div class="min-w-0 overflow-x-auto">
   <% end %>
   <table aria-label="Box score" class="mx-auto w-max border-collapse text-xs tabular-nums text-neutral-700 dark:text-neutral-200 sm:text-sm">
     <thead>
@@ -27,9 +29,7 @@
       <% end %>
     </tbody>
   </table>
-  <% if local_assigns[:compact] %>
-    </div>
-  <% end %>
+  </div>
 <% else %>
   <span class="<%= local_assigns[:compact] ? 'text-lg sm:text-xl' : 'text-2xl sm:text-4xl' %> font-black tracking-tight text-pine-700 dark:text-pine-400">VS</span>
 <% end %>

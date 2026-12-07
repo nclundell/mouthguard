@@ -1,20 +1,14 @@
-<% status = if game.completed? || game.status == "completed"
-              "Final"
-            elsif game.start && game.start <= Time.current
-              "Live"
-            else
-              "Upcoming"
-            end %>
-<% status_text = status == "Live" ? [ "Live", ("Period #{game.period}" if game.period.present?), game.clock.presence ].compact.join(" · ") : status %>
-
 <section id="game_hero_<%= game.id %>" aria-labelledby="matchup-title" class="min-w-0 overflow-hidden rounded-2xl border border-pine-600/30 bg-white shadow-sm dark:border-pine-500/40 dark:bg-neutral-800">
   <div data-matchup-header class="border-b border-pine-600/20 bg-pine-100/60 px-5 py-4 text-center dark:border-pine-600 dark:bg-pine-800 sm:px-8 sm:py-8">
     <h1 id="matchup-title" class="text-2xl font-bold tracking-tight text-pine-950 dark:text-neutral-100 sm:text-3xl"><%= game.notes.presence || "Game" %></h1>
-    <% if game.start %>
-      <time data-kickoff datetime="<%= game.start.iso8601 %>" data-controller="local-time" class="mt-2 block text-sm text-neutral-600 dark:text-neutral-300"><%= game.start.strftime("%b %-d, %Y at %-I:%M %p") %></time>
-    <% else %>
-      <p data-kickoff class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">Kickoff TBD</p>
-    <% end %>
+    <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
+      <% if game.start %>
+        <time data-kickoff datetime="<%= game.start.iso8601 %>" data-controller="local-time"><%= game.start.strftime("%b %-d, %Y at %-I:%M %p") %></time>
+      <% else %>
+        <span data-kickoff>Kickoff TBD</span>
+      <% end %>
+      | <span data-broadcast><%= game.tv.presence || "TBD" %></span>
+    </p>
   </div>
 
   <div data-matchup-content class="min-w-0">
@@ -22,9 +16,13 @@
       <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center gap-1 sm:gap-6">
         <% [[ "away", game.away ], [ "home", game.home ]].each do |side, team| %>
           <% if side == "home" %>
-            <div data-matchup class="min-w-0 overflow-x-auto text-center">
+            <div data-matchup class="min-w-0 text-center">
               <%= render "games/box_score", game: game %>
-              <p data-game-status class="mt-3 text-sm font-bold uppercase tracking-widest <%= status == 'Live' ? 'text-pine-700 dark:text-pine-400' : 'text-neutral-600 dark:text-neutral-300' %>"><%= status_text %></p>
+              <% if game.completed? %>
+                <p data-game-status class="mt-3 text-sm font-bold uppercase tracking-widest text-neutral-600 dark:text-neutral-300">FINAL</p>
+              <% elsif game.start && game.start <= Time.current && (game.period.present? || game.clock.present?) %>
+                <p data-game-status class="mt-3 text-sm font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= [("Period #{game.period}" if game.period.present?), game.clock.presence].compact.join(" · ") %></p>
+              <% end %>
             </div>
           <% end %>
           <div data-team="<%= side %>" class="flex min-w-0 flex-col items-center gap-2 text-center sm:gap-3">
@@ -45,11 +43,6 @@
         <% end %>
       </div>
 
-      <% if game.tv.present? %>
-        <div class="mt-5 border-t border-pine-600/20 pt-4 text-center dark:border-pine-500/30 sm:mt-8 sm:pt-6">
-          <p data-broadcast class="text-sm font-medium text-neutral-600 dark:text-neutral-300"><%= game.tv %></p>
-        </div>
-      <% end %>
     </div>
   </div>
 </section>
