@@ -202,7 +202,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "[data-team='away']", text: /TBD/
     assert_select "[data-team='home']", text: /TBD/
     assert_select "[data-team] div[aria-hidden='true'][class~='size-12'][class~='sm:size-24']", count: 2
-    assert_select "[data-matchup] > span", text: "VS"
+    assert_select "[data-matchup] > span.text-2xl.font-black[class~='sm:text-4xl']", text: "VS"
     assert_select "[data-matchup] table", count: 0
     assert_select "[data-matchup] span + [data-game-status]", text: "Upcoming"
     assert_select "[data-score]", count: 0

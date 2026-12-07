@@ -5,10 +5,10 @@ const { test } = require("node:test")
 const vm = require("node:vm")
 
 const frames = []
-const source = readFileSync(join(__dirname, "../app/javascript/controllers/game_carousel_controller.js"), "utf8")
+const source = readFileSync(join(__dirname, "../app/javascript/controllers/scoreboard_controller.js"), "utf8")
   .replace(/^import .*$/gm, "")
-  .replace("export default class extends Controller", "class GameCarousel extends Controller")
-const GameCarousel = vm.runInNewContext(`${source}\nGameCarousel`, {
+  .replace("export default class extends Controller", "class Scoreboard extends Controller")
+const Scoreboard = vm.runInNewContext(`${source}\nScoreboard`, {
   Controller: class {},
   Date,
   getComputedStyle: () => ({ paddingLeft: "48px" }),
@@ -32,18 +32,14 @@ function connect(slides) {
     getBoundingClientRect: () => ({ left: 20 }),
     scrollTo: (options) => calls.push(options)
   }
-  const control = { classList: { replace() {} } }
-  const carousel = new GameCarousel()
+  const carousel = new Scoreboard()
   carousel.element = { isConnected: true }
   carousel.trackTarget = track
   carousel.hasTrackTarget = true
   carousel.slideTargets = slides
-  carousel.previousTarget = control
-  carousel.nextTarget = control
   carousel.contextTarget = { textContent: "" }
   carousel.hasContextTarget = true
   carousel.connect()
-  for (const frame of frames) frame()
   carousel.disconnect()
   return { slides, calls, context: carousel.contextTarget.textContent }
 }
@@ -55,7 +51,6 @@ test("scoreboard connects to earliest live even with an earlier final", () => {
     slide(3, "live", "2026-01-03T00:00:00Z", 700)
   ])
   assert.deepEqual(result.slides.map((item) => item.dataset.featured), ["false", "true", "false"])
-  assert.deepEqual({ ...result.calls[0] }, { left: 432, behavior: "instant" })
   assert.match(result.context, /Live now/)
 })
 
@@ -66,7 +61,6 @@ test("scoreboard connects to latest finished kickoff ahead of upcoming games", (
     slide(3, "upcoming", "2026-01-03T00:00:00Z", 700)
   ])
   assert.deepEqual(result.slides.map((item) => item.dataset.featured), ["false", "true", "false"])
-  assert.deepEqual({ ...result.calls[0] }, { left: 432, behavior: "instant" })
   assert.equal(result.context, "Latest results")
 })
 
@@ -77,5 +71,19 @@ test("scoreboard leaves upcoming-only slate at its default scroll position", () 
   ])
   assert.deepEqual(result.slides.map((item) => item.dataset.featured), ["false", "false"])
   assert.equal(result.calls.length, 0)
-  assert.equal(frames.length, 0)
+})
+
+test("scoreboard refresh clears stale context when a live game becomes upcoming", () => {
+  const item = slide(1, "live", "2026-01-01T00:00:00Z", 100)
+  const card = item.querySelector()
+  item.querySelector = () => card
+  const controller = new Scoreboard()
+  controller.trackTarget = { children: [item] }
+  controller.slideTargets = [item]
+  controller.hasContextTarget = true
+  controller.contextTarget = { textContent: "Live now" }
+  card.dataset.scoreboardStatus = "upcoming"
+  controller.refresh()
+  assert.equal(item.dataset.featured, "false")
+  assert.equal(controller.contextTarget.textContent, "Next up · your bowl season at a glance")
 })

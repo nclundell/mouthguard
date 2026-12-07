@@ -1,7 +1,7 @@
 <% if @games.any? %>
-  <section class="min-w-0" aria-labelledby="threads-games-heading" data-controller="threads-carousel">
+  <section class="min-w-0" aria-labelledby="threads-games-heading" data-controller="threads-featured">
     <%= turbo_stream_from "threads_games" %>
-    <%= render layout: "shared/carousel", locals: { controller: "threads-carousel", track_label: "Season games", wrapper_class: "min-w-0", track_class: "threads-games-track gap-3" } do %>
+    <%= render layout: "shared/carousel", locals: { controller: "threads-featured", track_label: "Season games", wrapper_class: "min-w-0", track_class: "threads-games-track gap-3" } do %>
       <% @games.each do |game| %>
         <%= render "threads/game_card", game: game, comment_count: @game_comment_counts.fetch(game.id, 0), featured: game == @featured_game %>
       <% end %>

@@ -28,7 +28,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
       assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), "scoreboard_games" ],
         sources.map { |source| Turbo.signed_stream_verifier.verified(source["signed-stream-name"]) }
     end
-    assert_select "[data-controller=game-carousel] [data-game-carousel-target=track] > [data-game-carousel-target=slide]" do |slides|
+    assert_select "[data-controller=scoreboard] [data-carousel-target=track] > [data-scoreboard-target=slide]" do |slides|
       assert_equal [ older_final, final, earliest_live, recent_final, later_live, upcoming ].map { |game| "game_#{game.id}" },
                    slides.map { |slide| slide.at_css("a")["id"] }
       assert_equal [ "game_#{earliest_live.id}" ], slides.select { |slide| slide["data-featured"] == "true" }.map { |slide| slide.at_css("a")["id"] }
@@ -37,23 +37,25 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     end
     assert_select "#game_#{earliest_live.id} [data-game-status]", text: /Live · Period 2 · 04:12/
     assert_select "#game_#{final.id} [data-game-status]", text: "Final"
-    assert_select "#game_#{earliest_live.id}.block:not(.h-full)" do
-      assert_select "div.mt-3.flex.items-center.justify-center > div.overflow-x-auto", count: 1
-    end
-    assert_select "[data-game-carousel-target=slide] [data-games-filter-target]", count: 0
-    assert_select "[data-game-carousel-target=slide] span", text: "VS", count: 6
+    assert_select "#game_#{earliest_live.id} span", text: "VS", count: 1
+    assert_select "#game_#{final.id} span", text: "VS", count: 1
+    assert_select "#game_#{earliest_live.id} table", count: 0
+    assert_select "#game_#{final.id} table", count: 0
+    assert_select "#game_#{earliest_live.id}.block.min-h-52.py-5:not(.h-full)"
+    assert_select "[data-scoreboard-target=slide] [data-games-filter-target]", count: 0
+    assert_select "[data-scoreboard-target=slide] span", text: "VS", count: 6
     { earliest_live => "live", later_live => "live", upcoming => "upcoming", final => "final", older_final => "final", recent_final => "final" }.each do |game, status|
       assert_select "#game_#{game.id}[data-scoreboard-status=?][data-scoreboard-kickoff=?]", status, game.start.iso8601
     end
-    assert_select "[data-game-carousel-target=context][data-scoreboard-context]", text: /Live now/
-    assert_select "button[aria-label='Previous game'][data-game-carousel-target='previous'][data-action='game-carousel#previous']", 1
-    assert_select "button[aria-label='Next game'][data-game-carousel-target='next'][data-action='game-carousel#next']", 1
-    assert_select "button[data-game-carousel-target='previous'].absolute.top-1\\/2, button[data-game-carousel-target='next'].absolute.top-1\\/2", count: 2
+    assert_select "[data-scoreboard-target=context][data-scoreboard-context]", text: /Live now/
+    assert_select "button[aria-label='Previous game'][data-carousel-target='previous'][data-action='carousel#previous']", 1
+    assert_select "button[aria-label='Next game'][data-carousel-target='next'][data-action='carousel#next']", 1
+    assert_select "button[data-carousel-target='previous'].absolute.top-1\\/2, button[data-carousel-target='next'].absolute.top-1\\/2", count: 2
     assert_select "[aria-hidden=true].pointer-events-none.absolute", count: 2
-    assert_select "[data-game-carousel-target=track][tabindex=0][aria-label='Games scoreboard'].overflow-x-auto.py-2", 1
-    assert_select "[data-game-carousel-target=track].snap-x", count: 0
-    assert_select "[data-game-carousel-target=track].snap-mandatory", count: 0
-    assert_select "[data-game-carousel-target=slide].snap-start", count: 0
+    assert_select "[data-carousel-target=track][tabindex=0][aria-label='Games scoreboard'].overflow-x-auto.py-2", 1
+    assert_select "[data-carousel-target=track].snap-x", count: 0
+    assert_select "[data-carousel-target=track].snap-mandatory", count: 0
+    assert_select "[data-scoreboard-target=slide].snap-start", count: 0
     assert_select "a[href=?]", my_picks_path, text: /My Picks/
     assert_select "section[aria-labelledby='scoreboard-heading'] a[href=?]", games_path, text: "All games →", count: 1
     assert_select "a[href=?]", leaders_path, text: /Leaders/
@@ -65,9 +67,9 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "div.relative.mt-5.overflow-x-clip > [data-game-carousel-target=track].flex.overflow-x-auto", count: 1
-    assert_select "[data-game-carousel-target=track] > [data-game-carousel-target=slide]", count: 2
-    assert_select "div.relative.mt-5 > button[data-game-carousel-target]", count: 2
+    assert_select "div.relative.mt-5.overflow-x-clip > [data-carousel-target=track].flex.overflow-x-auto", count: 1
+    assert_select "[data-carousel-target=track] > [data-scoreboard-target=slide]", count: 2
+    assert_select "div.relative.mt-5 > button[data-carousel-target]", count: 2
   end
 
   test "scoreboard focuses latest finished game when no games are live" do
@@ -80,7 +82,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "[data-game-carousel-target=slide] a" do |cards|
+    assert_select "[data-scoreboard-target=slide] a" do |cards|
       assert_equal [ "Finished", "Recent finished", "Next up", "Later", "TBD" ], cards.map { |card| card.at_css("h3").text }
     end
     assert_select "[data-featured=true] > #game_#{recent.id}", count: 1
@@ -95,7 +97,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "[data-game-carousel-target=slide]", count: 2
+    assert_select "[data-scoreboard-target=slide]", count: 2
     assert_select "[data-featured=true]", count: 0
   end
 
@@ -109,6 +111,18 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     assert_select "#game_#{game.id} h3.truncate[title=?]", name, text: name
   end
 
+  test "scoreboard truncates long team names without widening the slide" do
+    name = "A Very Long School Name That Would Overflow A Narrow Scoreboard Card"
+    away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: name)
+    game = scoreboard_game("Long matchup", away: away)
+
+    get root_path
+
+    assert_select "[data-scoreboard-target=slide].shrink-0 > #game_#{game.id}.min-w-0" do
+      assert_select "div.mt-5.min-w-0 > div.min-w-0.flex-1 span.w-full.min-w-0.truncate[title=?]", name, text: name
+    end
+  end
+
   test "scoreboard puts unscheduled games last and breaks equal kickoffs by id" do
     kickoff = 1.day.from_now
     first = scoreboard_game("First", start: kickoff)
@@ -118,7 +132,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "[data-game-carousel-target=slide] a" do |cards|
+    assert_select "[data-scoreboard-target=slide] a" do |cards|
       assert_equal [ first, second, unknown ].map { |game| "game_#{game.id}" }, cards.map { |card| card["id"] }
     end
   end
@@ -131,7 +145,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "[data-game-carousel-target=slide] a" do |cards|
+    assert_select "[data-scoreboard-target=slide] a" do |cards|
       assert_equal [ "Older final", "Newest final", "Unknown final" ], cards.map { |card| card.at_css("h3").text }
     end
     assert_select "[data-featured=true] a", text: /Newest final/, count: 1
@@ -164,6 +178,10 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     assert_select "#game_#{game.id}" do
       assert_select "h3", text: "Overtime Bowl"
+      assert_select "div.mt-5.flex", count: 0
+      assert_select "span", text: "VS", count: 0
+      assert_select "img", count: 0
+      assert_select "div.mt-5.min-w-0.max-w-full > div.min-w-0.overflow-x-auto > table[aria-label='Box score']", count: 1
       assert_select "table[aria-label='Box score']" do
         assert_select "thead th", text: "OT"
         assert_select "thead th", text: "2OT"
@@ -171,11 +189,10 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
         assert_select "tbody tr:last-child", text: /HME\s*0\s*7\s*7\s*3\s*6\s*–\s*23/
       end
       assert_select "[data-game-status]", text: "Final"
-      assert_select "span.text-lg", count: 0
     end
   end
 
-  test "scoreboard centers the box score without team logos" do
+  test "scoreboard replaces team logos and names with the box score when scored" do
     away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away", abbreviation: "AWY",
                         logos: [ "https://example.com/logos-dark/away.png", "https://example.com/logos/away.png" ])
     home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home", abbreviation: "HME",
@@ -185,30 +202,35 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "#game_#{game.id} div.mt-3.flex.items-center.justify-center" do |rows|
-      assert_equal %w[div], rows.first.element_children.map(&:name)
-      assert_select "div.overflow-x-auto.text-center > table[aria-label='Box score']" do
+    assert_select "#game_#{game.id}" do
+      assert_select "div.mt-5.flex.items-center", count: 0
+      assert_select "img", count: 0
+      assert_select "span", text: "VS", count: 0
+      assert_select "div.mt-5.max-w-full > div.overflow-x-auto > table[aria-label='Box score']" do
         assert_select "tbody th[scope=row]", text: "AWY"
         assert_select "tbody th[scope=row]", text: "HME"
       end
-      assert_select "img", count: 0
     end
   end
 
-  test "scoreboard centers VS without images when scores are unavailable" do
-    away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away", logos: [])
-    home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home",
+  test "scoreboard keeps names aligned when a team lacks a logo and scores are unavailable" do
+    away = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away School", logos: [])
+    home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home School",
                         logos: [ "https://example.com/logos/home.png" ])
     game = scoreboard_game("One Logo", away: away, home: home)
     sign_in_as users(:one)
 
     get root_path
 
-    assert_select "#game_#{game.id} div.mt-3.flex.items-center.justify-center" do |rows|
-      assert_equal %w[div], rows.first.element_children.map(&:name)
-      assert_select "div.overflow-x-auto.text-center > span", text: "VS"
-      assert_select "img", count: 0
+    assert_select "#game_#{game.id} div.mt-5.flex.items-center" do
+      assert_select "> div:first-child > span[aria-hidden=true].size-12", count: 1
+      assert_select "> div:first-child > span.truncate[title='Away School']", text: "Away School"
+      assert_select "> span.shrink-0", text: "VS"
+      assert_select "> div:last-child > img[src='https://example.com/logos/home.png'][alt='']", count: 1
+      assert_select "> div:last-child > span.truncate[title='Home School']", text: "Home School"
     end
+    assert_select "#game_#{game.id} div.mt-5.min-w-0.max-w-full", count: 0
+    assert_select "#game_#{game.id} table[aria-label='Box score']", count: 0
   end
 
   test "scoreboard shows totals only or VS with missing teams and line scores" do
@@ -224,8 +246,39 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
       assert_select "tbody tr:first-child td", text: "0"
       assert_select "tbody tr:last-child td", text: "14"
     end
+    assert_select "#game_#{scored.id} div.mt-5.flex", count: 0
+    assert_select "#game_#{scored.id} span", text: "VS", count: 0
+    assert_select "#game_#{unknown.id} div.mt-5.flex span.truncate[title=TBD]", text: "TBD", count: 2
+    assert_select "#game_#{unknown.id} div.mt-5.flex span[aria-hidden=true].size-12", count: 2
+    assert_select "#game_#{unknown.id} img", count: 0
     assert_select "#game_#{unknown.id} span", text: "VS"
     assert_select "#game_#{unknown.id} [data-game-status]", text: "Kickoff TBD"
+    assert_select "#game_#{scored.id} [data-game-status]", text: "Kickoff TBD"
+  end
+
+  test "scoreboard uses a box score for one-sided scores and line scores without totals" do
+    upcoming = scoreboard_game("Partial upcoming", start: 1.day.from_now, away_points: 0)
+    live = scoreboard_game("Partial live", start: 1.hour.ago, home_line_scores: [ 7, 3 ])
+
+    get root_path
+
+    assert_select "#game_#{upcoming.id}[data-scoreboard-status=upcoming]" do
+      assert_select "table[aria-label='Box score']" do
+        assert_select "tbody tr:first-child td:last-child", text: "0"
+        assert_select "tbody tr:last-child td:last-child", text: "–"
+      end
+      assert_select "div.mt-5.flex", count: 0
+      assert_select "span", text: "VS", count: 0
+    end
+    assert_select "#game_#{live.id}[data-scoreboard-status=live]" do
+      assert_select "table[aria-label='Box score']" do
+        assert_select "tbody tr:first-child td", text: "–", count: 3
+        assert_select "tbody tr:last-child td:last-child", text: "–"
+        assert_select "tbody tr:last-child", text: /7\s*3\s*–/
+      end
+      assert_select "div.mt-5.flex", count: 0
+      assert_select "span", text: "VS", count: 0
+    end
   end
 
   test "scoreboard has an empty state when the current season has no games" do
@@ -234,7 +287,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "[data-game-carousel-target=track]", 0
+    assert_select "[data-carousel-target=track]", 0
     assert_select "[data-scoreboard-empty]", text: /No games yet/
     assert_select "[data-scoreboard-empty] a[href=?]", threads_path, text: "Join the conversation →", count: 1
     assert_select "[data-scoreboard-empty] a", text: "Browse games →", count: 0

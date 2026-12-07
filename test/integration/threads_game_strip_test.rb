@@ -118,17 +118,16 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
 
     get threads_path
 
-    assert_select "section[data-controller='threads-carousel'][aria-labelledby='threads-games-heading']" do
+    assert_select "section[data-controller='threads-featured'][aria-labelledby='threads-games-heading']" do
       assert_select "h2#threads-games-heading", count: 0
-      assert_select "div.overflow-x-clip > div[data-threads-carousel-target='track'][role='region'][aria-label='Season games'][tabindex='0'].overflow-x-auto.threads-games-track.px-12.scroll-px-12 > a", count: 2
+      assert_select "div.overflow-x-clip > div[data-carousel-target='track'][role='region'][aria-label='Season games'][tabindex='0'].overflow-x-auto.threads-games-track.px-12.scroll-px-12 > a", count: 2
       assert_select "div.overflow-x-clip > div[aria-hidden='true'].pointer-events-none.absolute.inset-y-0.left-0.w-12.bg-linear-to-r.from-amber-50.to-transparent.dark\\:from-neutral-900", count: 1
       assert_select "div.overflow-x-clip > div[aria-hidden='true'].pointer-events-none.absolute.inset-y-0.right-0.w-12.bg-linear-to-l.from-amber-50.to-transparent.dark\\:from-neutral-900", count: 1
-      assert_select "button.hidden[aria-label='Previous game'][data-threads-carousel-target='previous'][data-action='threads-carousel#previous']", 1
-      assert_select "button.hidden[aria-label='Next game'][data-threads-carousel-target='next'][data-action='threads-carousel#next']", 1
+      assert_select "button.hidden[aria-label='Previous game'][data-carousel-target='previous'][data-action='carousel#previous']", 1
+      assert_select "button.hidden[aria-label='Next game'][data-carousel-target='next'][data-action='carousel#next']", 1
     end
     styles = Rails.root.join("app/assets/stylesheets/application.css").read
-    assert_match(/\.threads-games-track\s*\{[^}]*scrollbar-width:\s*none;/m, styles)
-    assert_match(/\.threads-games-track::-webkit-scrollbar\s*\{[^}]*display:\s*none;/m, styles)
+    refute_match(/\.threads-games-track\b/, styles)
   end
 
   private

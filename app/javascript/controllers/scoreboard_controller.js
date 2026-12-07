@@ -1,21 +1,12 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["track", "slide", "context", "previous", "next"]
+  static targets = ["track", "slide", "context"]
 
   connect() {
     if (!this.hasTrackTarget) return
 
     this.refresh()
-    const featured = this.slideTargets.find((slide) => slide.dataset.featured === "true")
-    if (featured) {
-      requestAnimationFrame(() => {
-        if (this.element.isConnected) this.scrollToSlide(featured, "instant")
-      })
-    }
-    for (const button of [this.previousTarget, this.nextTarget]) {
-      button.classList.replace("hidden", "flex")
-    }
     this.observer = new MutationObserver((mutations) => {
       if (mutations.some(({ target }) => target !== this.trackTarget)) this.refresh()
     })
@@ -24,8 +15,6 @@ export default class extends Controller {
 
   disconnect() {
     this.observer?.disconnect()
-    if (this.hasPreviousTarget) this.previousTarget.classList.replace("flex", "hidden")
-    if (this.hasNextTarget) this.nextTarget.classList.replace("flex", "hidden")
   }
 
   refresh() {
@@ -77,34 +66,5 @@ export default class extends Controller {
       this.contextTarget.textContent = featured && status(featured) === "live" ? "Live now · following the first kickoff" :
         featured && status(featured) === "final" ? "Latest results" : "Next up · your bowl season at a glance"
     }
-  }
-
-  previous() {
-    this.move(-1)
-  }
-
-  next() {
-    this.move(1)
-  }
-
-  move(direction) {
-    const track = this.trackTarget
-    const card = track.firstElementChild
-    if (!card) return
-
-    const gap = parseFloat(getComputedStyle(track).columnGap) || 0
-    track.scrollBy({
-      left: direction * (card.getBoundingClientRect().width + gap),
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
-    })
-  }
-
-  scrollToSlide(slide, behavior) {
-    const track = this.trackTarget
-    const left = track.getBoundingClientRect().left + parseFloat(getComputedStyle(track).paddingLeft)
-    track.scrollTo({
-      left: track.scrollLeft + slide.getBoundingClientRect().left - left,
-      behavior
-    })
   }
 }

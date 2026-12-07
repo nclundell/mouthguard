@@ -1,10 +1,10 @@
-<section aria-labelledby="scoreboard-heading" data-controller="game-carousel">
+<section aria-labelledby="scoreboard-heading" data-controller="scoreboard">
   <div class="flex flex-wrap items-end justify-between gap-4">
     <div>
       <p class="text-sm font-bold uppercase tracking-[0.2em] text-pine-700 dark:text-pine-400">The bowl season</p>
       <h2 id="scoreboard-heading" class="mt-1 text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">Scoreboard</h2>
       <% if @games.any? %>
-        <p data-scoreboard-context data-game-carousel-target="context" class="mt-1 text-sm text-neutral-600 dark:text-neutral-300"><%= @scoreboard_context %></p>
+        <p data-scoreboard-context data-scoreboard-target="context" class="mt-1 text-sm text-neutral-600 dark:text-neutral-300"><%= @scoreboard_context %></p>
       <% end %>
     </div>
     <% if @games.any? %>
@@ -14,9 +14,9 @@
 
   <% if @games.any? %>
     <%= turbo_stream_from "scoreboard_games" %>
-    <%= render layout: "shared/carousel", locals: { controller: "game-carousel", track_label: "Games scoreboard", wrapper_class: "mt-5", track_class: "gap-4" } do %>
+    <%= render layout: "shared/carousel", locals: { controller: "scoreboard", track_label: "Games scoreboard", wrapper_class: "mt-5", track_class: "gap-4" } do %>
       <% @games.each do |game| %>
-        <div data-game-carousel-target="slide" data-featured="<%= game == @featured_game %>" class="w-[min(80vw,20rem)] shrink-0 self-center rounded-xl">
+        <div data-scoreboard-target="slide" data-carousel-target="slide" data-featured="<%= game == @featured_game %>" class="w-[min(80vw,20rem)] shrink-0 self-center rounded-xl lg:w-80">
           <%= render "scoreboard/scoreboard_game", game: game %>
         </div>
       <% end %>
