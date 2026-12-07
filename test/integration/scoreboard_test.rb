@@ -41,7 +41,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     assert_select "#game_#{final.id} span", text: "VS", count: 1
     assert_select "#game_#{earliest_live.id} table", count: 0
     assert_select "#game_#{final.id} table", count: 0
-    assert_select "#game_#{earliest_live.id}.block.min-h-52.py-5:not(.h-full)"
+    assert_select "#game_#{earliest_live.id}.block.min-h-48.px-4.pt-4.pb-3:not(.h-full)"
     assert_select "[data-scoreboard-target=slide] [data-games-filter-target]", count: 0
     assert_select "[data-scoreboard-target=slide] span", text: "VS", count: 6
     { earliest_live => "live", later_live => "live", upcoming => "upcoming", final => "final", older_final => "final", recent_final => "final" }.each do |game, status|

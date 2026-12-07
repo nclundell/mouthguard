@@ -6,7 +6,7 @@
               "upcoming"
             end %>
 <% title = game.notes.presence || "Game" %>
-<%= link_to game_path(game), id: dom_id(game), data: { scoreboard_status: status, scoreboard_kickoff: game.start&.iso8601 }, class: "block min-w-0 min-h-52 rounded-xl border border-pine-600/30 bg-white px-4 py-5 text-neutral-900 shadow-sm transition hover:border-pine-600 hover:bg-pine-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 dark:border-pine-500/40 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-pine-400 dark:hover:bg-neutral-700 dark:focus-visible:outline-pine-400" do %>
+<%= link_to game_path(game), id: dom_id(game), data: { scoreboard_status: status, scoreboard_kickoff: game.start&.iso8601 }, class: "block min-w-0 min-h-48 rounded-xl border border-pine-600/30 bg-white px-4 pt-4 pb-3 text-neutral-900 shadow-sm transition hover:border-pine-600 hover:bg-pine-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 dark:border-pine-500/40 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-pine-400 dark:hover:bg-neutral-700 dark:focus-visible:outline-pine-400" do %>
   <h3 class="truncate text-center text-lg font-semibold text-pine-950 dark:text-pine-400" title="<%= title %>"><%= title %></h3>
   <% if status == "live" %>
     <span data-game-status class="mt-1 block text-center text-xs font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= [ "Live", ("Period #{game.period}" if game.period.present?), game.clock.presence ].compact.join(" · ") %></span>
