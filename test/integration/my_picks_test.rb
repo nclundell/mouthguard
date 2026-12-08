@@ -62,17 +62,34 @@ class MyPicksTest < ActionDispatch::IntegrationTest
     get my_picks_path
     pick = @user.picks.find_by!(game: @game)
 
-    patch my_pick_path(pick), params: { team_id: @away.id }
+    patch my_pick_path(pick), params: { team_id: @away.id }, as: :html
     assert_redirected_to my_picks_path
     assert_equal @away, pick.reload.team
 
-    patch my_pick_path(pick), params: { team_id: @home.id }
+    patch my_pick_path(pick), params: { team_id: @home.id }, as: :html
     assert_redirected_to my_picks_path
     assert_equal @home, pick.reload.team
     follow_redirect!
     assert_select "button[name=team_id][value=?][aria-pressed=true][class~='border-2'][class~='border-pine-700'][class~='dark:border-pine-400']", @home.id.to_s
     assert_select "button.relative[name=team_id][value=?][aria-pressed=true] > span.absolute.right-2.top-2[role=img][aria-label='Picked'] svg[aria-hidden=true]", @home.id.to_s, count: 1
     assert_select "button.relative[name=team_id][value=?][aria-pressed=false] > span[aria-label='Picked']", @away.id.to_s, count: 0
+  end
+
+  test "turbo update replaces only the selected pick card" do
+    get my_picks_path
+    pick = @user.picks.find_by!(game: @game)
+
+    patch my_pick_path(pick), params: { team_id: @home.id }, as: :turbo_stream
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_equal @home, pick.reload.team
+    assert_select "turbo-stream", count: 1
+    assert_select "turbo-stream[action=replace][target=pick_#{pick.id}] template article#pick_#{pick.id}", count: 1 do
+      assert_select "form[action=?]", my_pick_path(pick), count: 1
+      assert_select "button[name=team_id][value=?][aria-pressed=true][class~='border-pine-700']", @home.id.to_s, count: 1
+      assert_select "button[name=team_id][value=?][aria-pressed=false]", @away.id.to_s, count: 1
+    end
   end
 
   test "another user's pick and an unrelated team cannot be selected" do
@@ -84,7 +101,7 @@ class MyPicksTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_equal @home, foreign_pick.reload.team
 
-    patch my_pick_path(own_pick), params: { team_id: unrelated.id }
+    patch my_pick_path(own_pick), params: { team_id: unrelated.id }, as: :turbo_stream
     assert_response :unprocessable_entity
     assert_equal @away, own_pick.reload.team
   end
@@ -168,10 +185,10 @@ class MyPicksTest < ActionDispatch::IntegrationTest
     assert_select "main article button[name=team_id]", count: 1
     assert_select "main article div[class~='border-2'][class~='border-transparent']", text: /TBD/
 
-    patch my_pick_path(pick), params: { team_id: "" }
+    patch my_pick_path(pick), params: { team_id: "" }, as: :html
     assert_redirected_to my_picks_path
     assert_nil pick.reload.team
-    patch my_pick_path(pick), params: { team_id: @away.id }
+    patch my_pick_path(pick), params: { team_id: @away.id }, as: :html
     assert_redirected_to my_picks_path
     assert_equal @away, pick.reload.team
   end

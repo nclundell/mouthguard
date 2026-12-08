@@ -1,6 +1,6 @@
 <% game = pick.game %>
 <% locked = pick.locked? %>
-<article class="rounded-xl bg-white p-5 text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-100">
+<article id="<%= dom_id(pick) %>" class="rounded-xl bg-white p-5 text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-100">
   <div class="relative">
     <h2 class="px-8 text-center text-lg font-semibold text-pine-950 dark:text-pine-400"><%= game.notes.presence || "Game" %></h2>
     <% if locked %>

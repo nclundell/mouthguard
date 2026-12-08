@@ -9,7 +9,10 @@ class MyPicksController < ApplicationController
     pick = Current.user.picks.open.merge(Game.current).find(params[:id])
 
     if pick.update(team_id: params[:team_id])
-      redirect_to my_picks_path
+      respond_to do |format|
+        format.turbo_stream { render turbo_stream: turbo_stream.replace(pick, partial: "my_picks/pick_card", locals: { pick: pick }) }
+        format.html { redirect_to my_picks_path }
+      end
     else
       head :unprocessable_entity
     end
