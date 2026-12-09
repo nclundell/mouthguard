@@ -29,7 +29,7 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_select "main article:nth-of-type(2) .bg-red-100.dark\\:bg-red-900", 1
   end
 
-  test "tied leaders have no crown" do
+  test "tied winners each receive a crown" do
     first, second = users(:one), users(:two)
     Pick.create!(user: first, game: Game.create!(cfbd_id: 99_002, season: Current.season, start: 1.day.ago), correct: true)
     Pick.create!(user: second, game: Game.create!(cfbd_id: 99_003, season: Current.season, start: 1.day.ago), correct: true)
@@ -40,7 +40,32 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "main article [aria-label='Rank 1']", count: 2
     assert_select "main article span.block.text-xs", text: "Winner", count: 2
+    assert_select "main article svg[data-icon=crown]", count: 2
+    assert_select "main article:first-of-type svg[data-icon=crown]", count: 1
+    assert_select "main article:nth-of-type(2) svg[data-icon=crown]", count: 1
+  end
+
+  test "zero-score leaders are contenders, not winners" do
+    first = users(:one)
+    sign_in_as first
+
+    get leaders_path
+
+    assert_response :success
+    assert_select "main article [aria-label='Rank 1']", count: 2
+    assert_select "main article span.block.text-xs", text: "Can win", count: 2
+    assert_select "main article span.block.text-xs", text: "Winner", count: 0
     assert_select "main article svg[data-icon=crown]", count: 0
+  end
+
+  test "sole zero-score contender does not receive a crown" do
+    user = users(:one)
+    row = { user: user, score: 0, rank: 1, status: "Can win" }
+    html = ApplicationController.render(template: "leaders/index", layout: false,
+                                        assigns: { season: Current.season, leaders: [ row ] })
+
+    assert_includes html, "Can win"
+    assert_empty Nokogiri::HTML(html).css("svg[data-icon=crown]")
   end
 
   test "no crown when a lower-ranked user can still win" do
@@ -70,8 +95,7 @@ class LeadersTest < ActionDispatch::IntegrationTest
   test "tied first-place leaders can still lose to lower viable leaders" do
     third = User.create!(email_address: "third@example.com", password: "password", first_name: "Player", last_name: "Account")
     rows = [ users(:one), users(:two), third ].each_with_index.map do |user, index|
-      UserRankingService::Row.new(user: user, name: "Player #{index + 1}",
-                                  points: index == 2 ? 0 : 1, rank: index == 2 ? 3 : 1, can_win: true)
+      { user: user, score: index == 2 ? 0 : 1, rank: index == 2 ? 3 : 1, status: "Can win" }
     end
     html = ApplicationController.render(template: "leaders/index", layout: false,
                                         assigns: { season: Current.season, leaders: rows })
@@ -92,7 +116,7 @@ class LeadersTest < ActionDispatch::IntegrationTest
 
   test "leaderboard with no eligible contenders has no crown" do
     rows = [ users(:one), users(:two) ].each_with_index.map do |user, index|
-      UserRankingService::Row.new(user: user, name: "Player", points: 0, rank: index + 1, can_win: false)
+      { user: user, score: 0, rank: index + 1, status: "Eliminated" }
     end
     html = ApplicationController.render(template: "leaders/index", layout: false,
                                         assigns: { season: Current.season, leaders: rows })
