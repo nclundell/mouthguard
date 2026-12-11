@@ -39,7 +39,7 @@ gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 gem "image_processing", "~> 2.0", ">= 2.0.3"
-gem "mini_magick", "~> 5.0", require: false
+gem "mini_magick", "~> 5.4", require: false
 gem "ruby-vips", "~> 2.0", require: false
 
 gem "rails_icons"
