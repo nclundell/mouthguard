@@ -393,6 +393,12 @@ section[data-comments] .comment-attachment-image {
   height: auto;
 }
 
+@media (max-width: 639px) {
+  section[data-comments] .comment-attachment-image {
+    max-height: 200px;
+  }
+}
+
 section[data-comments] .comment-image-reveal {
   cursor: pointer;
   text-decoration: underline;
