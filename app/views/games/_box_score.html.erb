@@ -1,7 +1,7 @@
 <% away_periods = game.away_line_scores.is_a?(Array) ? game.away_line_scores : [] %>
 <% home_periods = game.home_line_scores.is_a?(Array) ? game.home_line_scores : [] %>
-<% period_count = [away_periods.length, home_periods.length].max %>
-<% if period_count.positive? || (!game.away_points.nil? && !game.home_points.nil?) || (local_assigns[:show_partial_scores] && (!game.away_points.nil? || !game.home_points.nil?)) %>
+<% period_count = [4, away_periods.length, home_periods.length].max %>
+<% if away_periods.length.positive? || home_periods.length.positive? || (!game.away_points.nil? && !game.home_points.nil?) || (local_assigns[:show_partial_scores] && (!game.away_points.nil? || !game.home_points.nil?)) %>
   <% if local_assigns[:compact] %>
     <div class="min-w-0 overflow-x-auto px-4">
   <% else %>

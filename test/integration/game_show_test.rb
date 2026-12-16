@@ -281,6 +281,10 @@ class GameShowTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_select "[data-matchup] table[aria-label='Box score']" do
+      assert_select "thead th[scope='col']", count: 6 do |headers|
+        assert_equal %w[1 2 3 4 T], headers.drop(1).map(&:text)
+      end
+      assert_select "tbody tr td", text: "–", count: 8
       assert_select "thead th[aria-label='Total']", text: "T"
       assert_select "tbody tr:first-child td:last-child", text: "21"
       assert_select "tbody tr:last-child td:last-child", text: "17"

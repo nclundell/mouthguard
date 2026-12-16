@@ -241,7 +241,10 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_select "#game_#{scored.id} table[aria-label='Box score']" do
-      assert_select "thead th[scope=col]", count: 2
+      assert_select "thead th[scope=col]", count: 6 do |headers|
+        assert_equal %w[1 2 3 4 T], headers.drop(1).map(&:text)
+      end
+      assert_select "tbody tr td", text: "–", count: 8
       assert_select "tbody th[scope=row]", text: "TBD", count: 2
       assert_select "tbody tr:first-child td", text: "0"
       assert_select "tbody tr:last-child td", text: "14"
@@ -264,6 +267,10 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     assert_select "#game_#{upcoming.id}[data-scoreboard-status=upcoming]" do
       assert_select "table[aria-label='Box score']" do
+        assert_select "thead th[scope=col]", count: 6 do |headers|
+          assert_equal %w[1 2 3 4 T], headers.drop(1).map(&:text)
+        end
+        assert_select "tbody tr td", text: "–", count: 9
         assert_select "tbody tr:first-child td:last-child", text: "0"
         assert_select "tbody tr:last-child td:last-child", text: "–"
       end
@@ -272,9 +279,13 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     end
     assert_select "#game_#{live.id}[data-scoreboard-status=live]" do
       assert_select "table[aria-label='Box score']" do
-        assert_select "tbody tr:first-child td", text: "–", count: 3
+        assert_select "thead th[scope=col]", count: 6 do |headers|
+          assert_equal %w[1 2 3 4 T], headers.drop(1).map(&:text)
+        end
+        assert_select "tbody tr:first-child td", text: "–", count: 5
+        assert_select "tbody tr:last-child td", text: "–", count: 3
         assert_select "tbody tr:last-child td:last-child", text: "–"
-        assert_select "tbody tr:last-child", text: /7\s*3\s*–/
+        assert_select "tbody tr:last-child", text: /7\s*3\s*–\s*–\s*–/
       end
       assert_select "div.mt-5.flex", count: 0
       assert_select "span", text: "VS", count: 0
