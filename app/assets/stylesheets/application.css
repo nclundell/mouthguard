@@ -31,6 +31,11 @@ section[data-comments] lexxy-editor.comment-composer {
   --lexxy-focus-ring-color: #5b927d;
 }
 
+section[data-comments] lexxy-editor.comment-composer .comment-mention:hover:not(.node--selected) {
+  outline: 2px solid color-mix(in oklch, var(--lexxy-focus-ring-color) 30%, transparent);
+  outline-offset: -2px;
+}
+
 section.threads-comments .threads-list {
   display: flex;
   flex-direction: column;

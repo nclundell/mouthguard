@@ -62,7 +62,7 @@ test("selected mention displays the name but serializes the raw handle and ident
   const node = new MentionNode("one", 123, "Alice <One>")
   const editorSpan = node.createDOM()
   assert.equal(editorSpan.textContent, "Alice <One>")
-  for (const style of ["font-semibold", "rounded-sm", "px-1", "bg-pine-100", "dark:bg-pine-700"]) {
+  for (const style of ["comment-mention", "font-semibold", "rounded-sm", "px-1", "bg-pine-100", "dark:bg-pine-700"]) {
     assert.ok(editorSpan.className.split(" ").includes(style), `editor mention should include ${style}`)
   }
   const serialized = node.exportDOM().element
@@ -74,6 +74,12 @@ test("selected mention displays the name but serializes the raw handle and ident
   assert.equal(MentionNode.importJSON(node.exportJSON()).name, "Alice <One>")
   assert.equal(MentionNode.clone(node).name, "Alice <One>")
   assert.equal(node.isInline(), true)
+})
+
+test("only unselected mention chips gain a subtle pine hover outline", () => {
+  const css = readFileSync(join(__dirname, "../app/assets/stylesheets/application.css"), "utf8")
+  assert.match(css, /section\[data-comments\] lexxy-editor\.comment-composer \.comment-mention:hover:not\(\.node--selected\) \{\s*outline: 2px solid color-mix\(in oklch, var\(--lexxy-focus-ring-color\) 30%, transparent\);\s*outline-offset: -2px;\s*\}/)
+  assert.doesNotMatch(css, /\.comment-composer-item|\.comment-mention\.node--selected/)
 })
 
 test("@all selection keeps its literal text and selected identity through serialization and recovery", () => {
