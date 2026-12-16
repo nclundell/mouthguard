@@ -353,11 +353,11 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     assert_select "nav[aria-label='Mobile navigation'] a[href=?]", threads_path, text: "Threads"
   end
 
-  test "navbar has mobile sticky classes and remains before main" do
+  test "navbar stays sticky on mobile and fixed on desktop with room for content" do
     get root_path
 
     assert_response :success
-    assert_select "body > header[data-controller='navbar-height'].sticky.top-0.z-30[class~='sm:static'] + main", 1
+    assert_select "body[class~='sm:pt-[var(--navbar-height,76px)]'] > header[data-controller='navbar-height'].sticky.top-0.z-30[class~='sm:fixed'][class~='sm:inset-x-0'][class~='sm:top-0'] + main", 1
   end
 
   test "authenticated user sees brand navigation and can sign out" do
@@ -373,7 +373,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     assert_select "main.bg-linear-to-b", 0
     assert_select "body.dark\\:bg-neutral-950.dark\\:text-neutral-100"
     assert_select "h2#scoreboard-heading.dark\\:text-neutral-100", text: "Scoreboard"
-    assert_select "header.sticky.top-0.z-30.bg-black.text-white[class~='sm:static'][class~='sm:bg-linear-to-b'][class~='sm:from-neutral-800'][class~='sm:to-black']:not(.bg-linear-to-b):not(.from-neutral-800):not(.to-black):not(.shadow-md):not([class~='shadow-black/25'])", 1
+    assert_select "header.sticky.top-0.z-30.bg-black.text-white[class~='sm:fixed'][class~='sm:inset-x-0'][class~='sm:top-0'][class~='sm:bg-linear-to-b'][class~='sm:from-neutral-800'][class~='sm:to-black']:not(.bg-linear-to-b):not(.from-neutral-800):not(.to-black):not(.shadow-md):not([class~='shadow-black/25'])", 1
     assert_select "header.border-b", 0
     assert_select "details > div.bg-black:not(.border):not(.border-neutral-800):not(.bg-linear-to-b):not(.from-neutral-900):not(.to-black):not(.shadow-lg)"
     assert_select "header div.text-neutral-100 > svg[data-icon=mouthguard][aria-hidden=true] + span", text: "Mouthguard", count: 1
