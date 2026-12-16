@@ -3,6 +3,47 @@ require "turbo/broadcastable/test_helper"
 
 class CommentTest < ActiveSupport::TestCase
   include Turbo::Broadcastable::TestHelper
+  include ActiveJob::TestHelper
+
+  test "mention recipients queue only after a successful creation commit" do
+    assert_no_enqueued_jobs(only: CommentMentionsJob) do
+      invalid = Comment.new(user: users(:one), body: "", mention_recipient_ids: [ users(:two).id ])
+      assert_not invalid.save
+      Comment.transaction do
+        Comment.create!(user: users(:one), body: "Rollback", mention_recipient_ids: [ users(:two).id ])
+        raise ActiveRecord::Rollback
+      end
+    end
+
+    comment = nil
+    assert_enqueued_jobs 1, only: CommentMentionsJob do
+      comment = Comment.create!(user: users(:one), body: "Hello",
+        mention_recipient_ids: [ users(:two).id ], mention_all: true)
+    end
+    assert_enqueued_with(job: CommentMentionsJob, args: [ comment.id, [ users(:two).id ], true, false ])
+
+    here = nil
+    assert_enqueued_jobs 1, only: CommentMentionsJob do
+      here = Comment.create!(user: users(:one), body: "@here", mention_here: true)
+    end
+    assert_enqueued_with(job: CommentMentionsJob, args: [ here.id, [], false, true ])
+  end
+
+  test "a failed initial enqueue delivers mentions from the committed comment" do
+    [ false, ActiveJob::EnqueueError.new("queue unavailable") ].each do |failure|
+      CommentMentionsJob.define_singleton_method(:perform_later) do |*|
+        raise failure if failure.is_a?(Exception)
+        false
+      end
+      begin
+        comment = Comment.create!(user: users(:one), body: "Hello",
+          mention_recipient_ids: [ users(:two).id ])
+        assert_equal [ users(:two).id ], comment.comment_mentions.pluck(:user_id)
+      ensure
+        CommentMentionsJob.singleton_class.remove_method(:perform_later)
+      end
+    end
+  end
 
   test "general comments replace the feed only on Threads" do
     game = Game.create!(cfbd_id: 13_002)

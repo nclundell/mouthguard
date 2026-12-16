@@ -1,14 +1,16 @@
 class MentionUsersController < ApplicationController
   def index
     query = params[:q].to_s.strip.downcase.delete_prefix("@")[0, 50]
-    render json: suggestions(search_users(query))
+    results = "all".start_with?(query) ? [ { id: "all", handle: "all", name: "@all", avatar_url: nil } ] : []
+    results << { id: "here", handle: "here", name: "@here", avatar_url: nil } if "here".start_with?(query)
+    render json: results + suggestions(search_users(query).limit(10 - results.size))
   end
 
   private
 
   def search_users(query)
     pattern = "%#{ActiveRecord::Base.sanitize_sql_like(query)}%"
-    User.where("LOWER(SUBSTR(email_address, 1, INSTR(email_address, '@') - 1)) LIKE :q ESCAPE '\\' OR LOWER(display_name) LIKE :q ESCAPE '\\' OR LOWER(first_name) LIKE :q ESCAPE '\\' OR LOWER(last_name) LIKE :q ESCAPE '\\'", q: pattern).order(:id).limit(10)
+    User.where("LOWER(SUBSTR(email_address, 1, INSTR(email_address, '@') - 1)) LIKE :q ESCAPE '\\' OR LOWER(display_name) LIKE :q ESCAPE '\\' OR LOWER(first_name) LIKE :q ESCAPE '\\' OR LOWER(last_name) LIKE :q ESCAPE '\\'", q: pattern).order(:id)
   end
 
   def suggestions(users)

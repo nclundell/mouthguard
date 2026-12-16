@@ -1,5 +1,5 @@
 class Comment < ApplicationRecord
-  attr_accessor :mention_recovery
+  attr_accessor :mention_recovery, :mention_recipient_ids, :mention_all, :mention_here
   belongs_to :user
   belongs_to :game, optional: true
   has_many :comment_mentions, dependent: :destroy
@@ -8,6 +8,7 @@ class Comment < ApplicationRecord
 
   before_create :set_season
   after_create_commit :broadcast_comment
+  after_create_commit :queue_mentions
 
   validates :body, presence: true
   validate :attachment_only_images
@@ -15,7 +16,28 @@ class Comment < ApplicationRecord
 
   scope :current, -> { where(season: Current.season) }
 
+  def refresh_comments_feed
+    stream = game_id ? "game_comments_#{game_id}" : "threads_comments"
+    scope = game_id ? Comment.current.where(game_id: game_id) : Comment.current.where(game_id: nil)
+    entries = scope.includes(:user, :rich_text_body, comment_mentions: :user).order(created_at: :desc, id: :desc).limit(26).to_a
+    broadcast_replace_to stream, target: "comments_feed", partial: "shared/comments_feed",
+      locals: { comments: entries.first(25).reverse, chat: true, game_chat: game_id.present?, page: 1, has_older_comments: entries.size > 25,
+                game_id: game_id }
+  end
+
   private
+
+  def queue_mentions
+    ids = Array(mention_recipient_ids)
+    return if ids.empty? && !mention_all && !mention_here
+
+    enqueued = begin
+      CommentMentionsJob.perform_later(id, ids, !!mention_all, !!mention_here)
+    rescue StandardError
+      false
+    end
+    CommentMentionsJob.perform_now(id, ids, !!mention_all, !!mention_here) unless enqueued
+  end
 
   def set_season
     self.season = Current.season
@@ -58,12 +80,7 @@ class Comment < ApplicationRecord
   end
 
   def broadcast_comment
-    stream = game_id ? "game_comments_#{game_id}" : "threads_comments"
-    scope = game_id ? Comment.current.where(game_id: game_id) : Comment.current.where(game_id: nil)
-    entries = scope.includes(:user, :rich_text_body, :comment_mentions).order(created_at: :desc, id: :desc).limit(26).to_a
-    broadcast_replace_to stream, target: "comments_feed", partial: "shared/comments_feed",
-      locals: { comments: entries.first(25).reverse, chat: true, game_chat: game_id.present?, page: 1, has_older_comments: entries.size > 25,
-                game_id: game_id }
+    refresh_comments_feed
     if game_id
       broadcast_replace_to "threads_games", target: "threads_game_#{game_id}", partial: "threads/game_card",
         locals: { game: game, comment_count: game.comments.current.count }

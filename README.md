@@ -43,3 +43,13 @@ the link. Type whitespace after a URL to show its preview when typing; until
 then, the URL remains editable so queries and fragments can be completed.
 Pasted URLs and complete URLs delivered in a single browser text-insertion event
 preview immediately, even without trailing whitespace or at the end of a paragraph.
+
+## Comment mentions
+
+Selecting or writing a standalone `@all` notifies every registered user except
+the author. Selecting
+`@here` notifies users who have previously commented in the same chat, except
+the author. Threads is one chat (comments without a game); each game is a
+separate chat. Only comments from the same season count. Selected individual
+mentions also exclude the author. Notifications are queued after the comment
+is saved, so they may arrive after the new comment appears.

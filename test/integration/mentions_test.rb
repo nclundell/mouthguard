@@ -1,6 +1,12 @@
 require "test_helper"
 
 class MentionsTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
+  def post(...)
+    perform_enqueued_jobs(only: CommentMentionsJob) { super }
+  end
+
   test "navbar subscribes only authenticated recipients to their own notification stream" do
     get root_path
     assert_select "header turbo-cable-stream-source", count: 0
@@ -46,10 +52,50 @@ class MentionsTest < ActionDispatch::IntegrationTest
     get mention_users_path(q: ""), as: :json
 
     assert_response :success
-    assert_equal User.order(:id).limit(10).pluck(:id), response.parsed_body.map { |user| user.fetch("id") }
+    assert_equal "all", response.parsed_body.first.fetch("id")
+    assert_equal "here", response.parsed_body.second.fetch("id")
+    assert_equal User.order(:id).limit(8).pluck(:id), response.parsed_body.drop(2).map { |user| user.fetch("id") }
     assert_equal %w[avatar_url handle id name], response.parsed_body.first.keys.sort
     assert_not_includes response.body, "example.com"
     assert_not_includes response.body, "password"
+  end
+
+  test "@all is offered for matching queries without exposing user details" do
+    sign_in_as users(:one)
+    get mention_users_path(q: "al"), as: :json
+    assert_equal({ "id" => "all", "handle" => "all", "name" => "@all", "avatar_url" => nil },
+      response.parsed_body.first)
+    get mention_users_path(q: "alice"), as: :json
+    assert response.parsed_body.none? { |entry| entry["id"] == "all" }
+  end
+
+  test "@here is offered for matching queries" do
+    sign_in_as users(:one)
+    get mention_users_path(q: "her"), as: :json
+    assert_equal({ "id" => "here", "handle" => "here", "name" => "@here", "avatar_url" => nil },
+      response.parsed_body.first)
+    get mention_users_path(q: "hero"), as: :json
+    assert response.parsed_body.none? { |entry| entry["id"] == "here" }
+  end
+
+  test "@all requires a complete literal token even when metadata is supplied" do
+    sign_in_as users(:one)
+    [ "Hello @alligator", "Hello @all@example.com", "Hello all" ].each do |body|
+      post comments_path, params: { comment: {
+        body: "<p>#{body}</p>", mention_user_ids: [ "all" ], mention_occurrences: [ 0 ]
+      } }
+      assert_empty Comment.last.comment_mentions
+    end
+    post comments_path, params: { comment: { body: "<p>@all</p>" } }
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+  end
+
+  test "selected individual self mention never notifies the sender alongside @all" do
+    sign_in_as users(:one)
+    post comments_path, params: { comment: {
+      body: "<p>@one <span data-comment-mention-id='all'>@all</span></p>", mention_user_ids: [ users(:one).id, "all" ], mention_occurrences: [ 0, 0 ]
+    } }
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
   end
 
   test "suggestions use the same name as posted comments and include avatar URLs only when attached" do
@@ -147,6 +193,491 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_empty Comment.last.mentioned_users
   end
 
+  test "selected tokens split across markup stay literal and do not notify" do
+    sign_in_as users(:one)
+    target = users(:two)
+
+    [ [ "<p>@<em>two</em></p>", target.id ],
+      [ "<p><span data-comment-mention-id='#{target.id}'>@<em>two</em></span></p>", target.id ],
+      [ "<p><span data-comment-mention-id='here'>@<em>here</em></span></p>", "here" ] ].each do |body, id|
+      assert_no_enqueued_jobs(only: CommentMentionsJob) do
+        post comments_path, params: { comment: {
+          body: body, mention_user_ids: [ id ], mention_occurrences: [ 0 ]
+        } }
+      end
+
+      assert_redirected_to threads_path
+      comment = Comment.last
+      assert_empty comment.comment_mentions
+      saved = Nokogiri::HTML.fragment(comment.body.body.to_html)
+      assert_equal "@#{id == target.id ? 'two' : id}", saved.text.strip
+      assert_equal id == target.id ? "two" : id, saved.at_css("em").text
+      assert_empty saved.css("[data-comment-mention-id]")
+      assert_empty saved.css("strong.font-semibold")
+    end
+  end
+
+  test "a split token does not prevent a later complete selected mention" do
+    sign_in_as users(:one)
+    target = users(:two)
+
+    post comments_path, params: { comment: {
+      body: "<p>@<em>two</em> @two</p>",
+      mention_user_ids: [ target.id, target.id ], mention_occurrences: [ 0, 1 ]
+    } }
+
+    assert_redirected_to threads_path
+    comment = Comment.last
+    assert_equal [ target.id ], comment.comment_mentions.pluck(:user_id)
+    saved = Nokogiri::HTML.fragment(comment.body.body.to_html)
+    assert_equal "two", saved.at_css("em").text
+    assert_equal [ target.mention_name ], saved.css("strong.font-semibold").map(&:text)
+    assert_equal "@two #{target.mention_name}", saved.text.strip
+  end
+
+  test "a split token does not steal a later renderable selection of the same handle" do
+    target = users(:two)
+    sign_in_as users(:one)
+
+    assert_performed_jobs 1, only: CommentMentionsJob do
+      post comments_path, params: { comment: {
+        body: "<p>@<em>two</em> <span data-comment-mention-id='#{target.id}'>@two</span></p>",
+        mention_user_ids: [ target.id ], mention_occurrences: [ 1 ]
+      } }
+    end
+
+    comment = Comment.last
+    assert_equal [ target.id ], comment.comment_mentions.pluck(:user_id)
+    saved = Nokogiri::HTML.fragment(comment.body.body.to_html)
+    assert_equal "@two #{target.mention_name}", saved.text.strip
+    assert_equal [ target.mention_name ], saved.css("strong.font-semibold").map(&:text)
+    assert_equal "two", saved.at_css("em").text
+  end
+
+  test "unmarked split individual mention without occurrence metadata stays literal" do
+    sign_in_as users(:one)
+    target = users(:two)
+
+    assert_no_enqueued_jobs(only: CommentMentionsJob) do
+      post comments_path, params: { comment: {
+        body: "<p>@<em>two</em></p>", mention_user_ids: [ target.id ]
+      } }
+    end
+
+    assert_redirected_to threads_path
+    comment = Comment.last
+    assert_empty comment.comment_mentions
+    assert_equal "<p>@<em>two</em></p>", Nokogiri::HTML.fragment(comment.body.body.to_html).at_css("p").to_html
+  end
+
+  test "@all notifies every registered user except the author once and stays literal" do
+    third = User.create!(email_address: "third@example.com", password: "password",
+      first_name: "Third", last_name: "Player")
+    sign_in_as users(:one)
+
+    assert_performed_jobs 1, only: CommentMentionsJob do
+      post comments_path, params: { comment: {
+        body: "<p><span data-comment-mention-id='all'>@all</span> and @two and <span data-comment-mention-id='all'>@all</span></p>",
+        mention_user_ids: [ "all", users(:two).id, "all" ], mention_occurrences: [ 0, 0, 1 ]
+      } }
+    end
+
+    assert_redirected_to threads_path
+    comment = Comment.last
+    assert_equal [ users(:two).id, third.id ].sort, comment.comment_mentions.pluck(:user_id).sort
+    assert_equal 2, comment.comment_mentions.count
+    assert comment.comment_mentions.all? { |mention| mention.read_at.nil? && mention.dismissed_at.nil? }
+    get threads_path
+    fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
+    assert_equal "@all and #{users(:two).mention_name} and @all", fragment.text.strip
+    assert_equal [ "@all", users(:two).mention_name, "@all" ], fragment.css("strong.font-semibold").map(&:text)
+  end
+
+  test "@all requires a complete token and does not notify on failed submissions" do
+    sign_in_as users(:one)
+    post comments_path, params: { comment: { body: "<p>@all</p>" } }
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+
+    post comments_path, params: { comment: {
+      body: "<p>mail@all@example.com @alliance @allfold</p>", mention_user_ids: [ "all" ], mention_occurrences: [ 0 ]
+    } }
+    assert_empty Comment.last.comment_mentions
+
+    assert_no_enqueued_jobs(only: CommentMentionsJob) do
+      assert_no_difference "CommentMention.count" do
+        post comments_path, params: { comment: {
+        body: "<p><span data-comment-mention-id='all'>@all</span></p><img src='https://example.com/invalid.png'>",
+          mention_user_ids: [ "all" ], mention_occurrences: [ 0 ]
+        } },
+          as: :turbo_stream
+      end
+    end
+    assert_response :unprocessable_entity
+    assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
+      [ { id: "all", handle: "all", name: "@all", occurrence: 0 } ].to_json
+  end
+
+  test "literal @all notifies without selection but ignores addresses, larger words, and code" do
+    sign_in_as users(:one)
+    assert_performed_jobs 1, only: CommentMentionsJob do
+      post comments_path, params: { comment: { body: "<p>Hello @all!</p>" } }
+    end
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    assert_equal "Hello @all!", Comment.last.body.to_plain_text.strip
+
+    [ "<p>mail@all.example @alliance</p>",
+      "<p>@all@example.com</p>",
+      "<p><code>@all</code> <a href='https://example.com'>@all</a></p>" ].each do |body|
+      assert_no_enqueued_jobs(only: CommentMentionsJob) do
+        post comments_path, params: { comment: { body: body, mention_user_ids: [ "all" ], mention_occurrences: [ 0 ] } }
+      end
+      assert_empty Comment.last.comment_mentions
+    end
+  end
+
+  test "unmarked formatted @all notifies all users except the author" do
+    third = User.create!(email_address: "third-formatted@example.com", password: "password",
+      first_name: "Third", last_name: "Player")
+    sign_in_as users(:one)
+
+    assert_performed_jobs 1, only: CommentMentionsJob do
+      post comments_path, params: { comment: { body: '<p><span class="font-semibold">@all</span></p>' } }
+    end
+
+    assert_redirected_to threads_path
+    comment = Comment.last
+    assert_equal [ users(:two).id, third.id ].sort, comment.comment_mentions.pluck(:user_id).sort
+    assert_equal "@all", Nokogiri::HTML.fragment(comment.body.body.to_html).text.strip
+  end
+
+  test "literal @all checks boundaries across inline markup without crossing paragraphs or excluded content" do
+    sign_in_as users(:one)
+
+    [ "<p>@all<em>iance</em></p>",
+      "<p><span data-comment-mention-id='all'>@all</span><em>iance</em></p>",
+      "<p>@<em>alliance</em></p>",
+      "<p>mail@<em>all</em></p>",
+      "<p>@<a href='https://example.com'>all</a></p>",
+      "<p>@all<a href='https://example.com'>iance</a></p>",
+      "<p><a href='https://example.com'>@</a>all</p>",
+      "<p>@<code>all</code></p>",
+      "<p>@<pre>all</pre></p>",
+      "<p>@<script>all</script></p>",
+      "<p>@<style>all</style></p>" ].each do |body|
+      assert_no_enqueued_jobs(only: CommentMentionsJob) do
+        post comments_path, params: { comment: { body: body, mention_user_ids: [ "all" ], mention_occurrences: [ 0 ] } }
+      end
+      assert_redirected_to threads_path
+      assert_empty Comment.last.comment_mentions
+    end
+
+    [ "<p>@<em>all</em></p>",
+      "<p>@<code>all</code> @all</p>",
+      "<p>@all<a href='https://example.com'> link</a></p>",
+      "<p>@all</p><p>iance</p>" ].each do |body|
+      assert_performed_jobs 1, only: CommentMentionsJob do
+        post comments_path, params: { comment: { body: body } }
+      end
+      assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    end
+  end
+
+  test "a typed @all still notifies with unrelated individual mention metadata" do
+    sign_in_as users(:one)
+    assert_performed_jobs 1, only: CommentMentionsJob do
+      post comments_path, params: { comment: {
+        body: "<p>@all and @two</p>", mention_user_ids: [ users(:two).id ], mention_occurrences: [ 0 ]
+      } }
+    end
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+  end
+
+  test "split @all marker is literal unless a separate valid marker is selected" do
+    sign_in_as users(:one)
+    [ {}, { mention_user_ids: [ "all" ], mention_occurrences: [ 0 ] } ].each do |selection|
+      assert_performed_jobs 1, only: CommentMentionsJob do
+        post comments_path, params: { comment: {
+          body: "<p><span data-comment-mention-id='all'>@<em>all</em></span></p>",
+          **selection
+        } }
+      end
+      assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    end
+    assert_empty Nokogiri::HTML.fragment(Comment.last.body.body.to_html).css("strong.font-semibold")
+
+    assert_performed_jobs 1, only: CommentMentionsJob do
+      post comments_path, params: { comment: {
+        body: "<p><span data-comment-mention-id='all'>@<em>all</em></span> <span data-comment-mention-id='all'>@all</span></p>",
+        mention_user_ids: [ "all" ], mention_occurrences: [ 1 ]
+      } }
+    end
+
+    assert_redirected_to threads_path
+    comment = Comment.last
+    assert_equal [ users(:two).id ], comment.comment_mentions.pluck(:user_id)
+    saved = Nokogiri::HTML.fragment(comment.body.body.to_html)
+    assert_equal "@all @all", saved.text.strip
+    assert_equal [ "@all" ], saved.css("strong.font-semibold").map(&:text)
+    assert_empty saved.css("[data-comment-mention-id]")
+  end
+
+  test "malformed @all marker does not suppress a separate literal token" do
+    sign_in_as users(:one)
+
+    [ "<p><span data-comment-mention-id='all'>@<em>all</em></span> @all</p>",
+      "<p><span data-comment-mention-id='all'>not a mention</span> @all</p>",
+      "<p><span data-comment-mention-id='all'>@all</span> @all</p>",
+      "<p><span data-comment-mention-id='here'>@all</span> @all</p>" ].each do |body|
+      assert_performed_jobs 1, only: CommentMentionsJob do
+        post comments_path, params: { comment: { body: body } }
+      end
+      assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    end
+  end
+
+  test "selected markers inside links and code do not notify" do
+    Comment.create!(user: users(:two), body: "Earlier Threads")
+    sign_in_as users(:one)
+
+    [ [ "all", "@all" ], [ "here", "@here" ], [ users(:two).id, "@two" ] ].each do |id, token|
+      [ "<a href='https://example.com'>", "<code>" ].each do |opening|
+        closing = opening.start_with?("<a") ? "</a>" : "</code>"
+        assert_no_enqueued_jobs(only: CommentMentionsJob) do
+          post comments_path, params: { comment: {
+            body: "<p>#{opening}<span data-comment-mention-id='#{id}'>#{token}</span>#{closing}</p>",
+            mention_user_ids: [ id ], mention_occurrences: [ 0 ]
+          } }
+        end
+        assert_empty Comment.last.comment_mentions
+        assert_empty Nokogiri::HTML.fragment(Comment.last.body.body.to_html).css("strong.font-semibold")
+      end
+    end
+  end
+
+  test "a standalone @all split by a malformed marker notifies as literal text" do
+    sign_in_as users(:one)
+
+    [ {}, { mention_user_ids: [ "all" ], mention_occurrences: [ 0 ] } ].each do |selection|
+      assert_performed_jobs 1, only: CommentMentionsJob do
+        post comments_path, params: { comment: {
+          body: "<p>@<span data-comment-mention-id='all'>all</span></p>", **selection
+        } }
+      end
+      assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+      assert_empty Nokogiri::HTML.fragment(Comment.last.body.body.to_html).css("strong.font-semibold")
+    end
+  end
+
+  test "an inline suffix prevents a split malformed @all marker from notifying" do
+    sign_in_as users(:one)
+
+    assert_no_enqueued_jobs(only: CommentMentionsJob) do
+      post comments_path, params: { comment: {
+        body: "<p>@<span data-comment-mention-id='all'>all</span><em>iance</em></p>",
+        mention_user_ids: [ "all" ], mention_occurrences: [ 0 ]
+      } }
+    end
+    assert_empty Comment.last.comment_mentions
+  end
+
+  test "selected @all inside excluded elements does not notify" do
+    sign_in_as users(:one)
+
+    [ "<a href='https://example.com'>", "<code>", "<pre>", "<script>", "<style>" ].each do |opening|
+      closing = "</#{opening[/\A<(\w+)/, 1]}>"
+      body = "<p>#{opening}<span data-comment-mention-id='all'>@all</span>#{closing}</p>"
+      assert_no_enqueued_jobs(only: CommentMentionsJob) do
+        post comments_path, params: { comment: {
+          body: body, mention_user_ids: [ "all" ], mention_occurrences: [ 0 ]
+        } }
+      end
+      assert_empty Comment.last.comment_mentions
+      assert_empty Nokogiri::HTML.fragment(Comment.last.body.body.to_html).css("strong.font-semibold")
+    end
+  end
+
+  test "invalid @all occurrence metadata does not suppress an unmarked literal token" do
+    sign_in_as users(:one)
+
+    [ "<p>@all</p>",
+      "<p><span data-comment-mention-id='all'>@<em>all</em></span> @all</p>",
+      "<p><span data-comment-mention-id='all'>@all</span> @all</p>" ].each do |body|
+      assert_performed_jobs 1, only: CommentMentionsJob do
+        post comments_path, params: { comment: {
+          body: body, mention_user_ids: [ "all" ], mention_occurrences: [ "invalid" ]
+        } }
+      end
+      assert_redirected_to threads_path
+      assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    end
+  end
+
+  test "an unselected or invalid selected @all marker does not notify by itself" do
+    sign_in_as users(:one)
+
+    [ {}, { mention_user_ids: [ "all" ], mention_occurrences: [ "invalid" ] },
+      { mention_user_ids: [ "all" ], mention_occurrences: [ 1 ] } ].each do |selection|
+      assert_no_enqueued_jobs(only: CommentMentionsJob) do
+        post comments_path, params: { comment: {
+          body: "<p><span data-comment-mention-id='all'>@all</span></p>", **selection
+        } }
+      end
+      assert_empty Comment.last.comment_mentions
+    end
+  end
+
+  test "valid selected @all marker notifies alongside a separate literal token" do
+    sign_in_as users(:one)
+
+    assert_performed_jobs 1, only: CommentMentionsJob do
+      post comments_path, params: { comment: {
+        body: "<p><span data-comment-mention-id='all'>@all</span> and @all</p>",
+        mention_user_ids: [ "all" ], mention_occurrences: [ 0 ]
+      } }
+    end
+
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    saved = Nokogiri::HTML.fragment(Comment.last.body.body.to_html)
+    assert_equal [ "@all" ], saved.css("strong.font-semibold").map(&:text)
+    assert_equal "@all and @all", saved.text.strip
+  end
+
+  test "selected user named all notifies only that user unless a separate literal @all appears" do
+    target = User.create!(email_address: "all@example.com", password: "password",
+      first_name: "All", last_name: "Player")
+    third = User.create!(email_address: "third-all@example.com", password: "password",
+      first_name: "Third", last_name: "Player")
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='#{target.id}'>@all</span></p>",
+      mention_user_ids: [ target.id ], mention_occurrences: [ 0 ]
+    } }
+
+    assert_redirected_to threads_path
+    assert_equal [ target.id ], Comment.last.comment_mentions.pluck(:user_id)
+    assert_not_includes Comment.last.comment_mentions.pluck(:user_id), third.id
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='#{target.id}'>@all</span> and @all</p>",
+      mention_user_ids: [ target.id ], mention_occurrences: [ 0 ]
+    } }
+
+    assert_redirected_to threads_path
+    assert_equal [ users(:two).id, target.id, third.id ].sort, Comment.last.comment_mentions.pluck(:user_id).sort
+  end
+
+  test "malformed numeric marker does not suppress a separate literal @all" do
+    target = User.create!(email_address: "all@example.com", password: "password",
+      first_name: "All", last_name: "Player")
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='#{target.id}'>not a mention</span> @all</p>",
+      mention_user_ids: [ target.id ], mention_occurrences: [ 0 ]
+    } }
+
+    assert_redirected_to threads_path
+    assert_equal [ users(:two).id, target.id ].sort, Comment.last.comment_mentions.pluck(:user_id).sort
+  end
+
+  test "@here notifies only earlier commenters in the same game and stays literal" do
+    game = Game.create!(cfbd_id: 87_004)
+    other_game = Game.create!(cfbd_id: 87_005)
+    Comment.create!(user: users(:two), game: other_game, body: "Other game")
+    Comment.create!(user: users(:two), game: game, body: "Earlier game")
+    sign_in_as users(:one)
+
+    post game_comments_path(game), params: { comment: {
+      body: "<p><span data-comment-mention-id='here'>@here</span> and @here</p>",
+      mention_user_ids: [ "here" ], mention_occurrences: [ 0 ]
+    } }
+
+    assert_redirected_to game_path(game)
+    comment = Comment.last
+    assert_equal [ users(:two).id ], comment.comment_mentions.pluck(:user_id)
+    get game_path(game)
+    fragment = Nokogiri::HTML(response.body).at_css("li#comment_#{comment.id} .lexxy-content")
+    assert_equal "@here and @here", fragment.text.strip
+    assert_equal [ "@here" ], fragment.css("strong.font-semibold").map(&:text)
+  end
+
+  test "@here on Threads includes current-season Threads commenters but not other chats or seasons" do
+    game = Game.create!(cfbd_id: 87_006)
+    third = User.create!(email_address: "third-here@example.com", password: "password",
+      first_name: "Third", last_name: "Player")
+    old = Comment.create!(user: third, body: "Old Threads")
+    old.update_column(:season, Current.season - 1)
+    Comment.create!(user: third, game: game, body: "Other chat")
+    Comment.create!(user: users(:two), body: "Current Threads")
+    Comment.create!(user: users(:one), body: "Author's earlier post")
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='here'>@here</span> @two</p>",
+      mention_user_ids: [ "here", users(:two).id ], mention_occurrences: [ 0, 0 ]
+    } }
+
+    assert_redirected_to threads_path
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    assert_equal "@here #{users(:two).mention_name}", Comment.last.body.to_plain_text.strip
+  end
+
+  test "@all, @here, and an individual mention notify the union once without the sender" do
+    third = User.create!(email_address: "third-combined@example.com", password: "password",
+      first_name: "Third", last_name: "Player")
+    fourth = User.create!(email_address: "fourth-combined@example.com", password: "password",
+      first_name: "Fourth", last_name: "Player")
+    Comment.create!(user: users(:two), body: "Earlier Threads")
+    Comment.create!(user: users(:one), body: "Sender's earlier post")
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='all'>@all</span> " \
+        "<span data-comment-mention-id='here'>@here</span> @two</p>",
+      mention_user_ids: [ "all", "here", users(:two).id ], mention_occurrences: [ 0, 0, 0 ]
+    } }
+
+    assert_redirected_to threads_path
+    recipients = Comment.last.comment_mentions.pluck(:user_id)
+    assert_equal [ users(:two).id, third.id, fourth.id ].sort, recipients.sort
+    assert_equal recipients.uniq.size, recipients.size
+  end
+
+  test "@here requires selected identity and does not notify on failed submissions" do
+    Comment.create!(user: users(:two), body: "Earlier Threads")
+    sign_in_as users(:one)
+    post comments_path, params: { comment: { body: "<p>@here</p>", mention_user_ids: [ "here" ], mention_occurrences: [ 0 ] } }
+    assert_empty Comment.last.comment_mentions
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='here'>@herefold</span></p>",
+      mention_user_ids: [ "here" ], mention_occurrences: [ 0 ]
+    } }
+    assert_empty Comment.last.comment_mentions
+
+    assert_no_enqueued_jobs(only: CommentMentionsJob) do
+      post comments_path, params: { comment: {
+        body: "<p><span data-comment-mention-id='here'>@here</span></p><img src='https://example.com/invalid.png'>",
+        mention_user_ids: [ "here" ], mention_occurrences: [ 0 ]
+      } }, as: :turbo_stream
+    end
+    assert_response :unprocessable_entity
+    assert_select "turbo-stream template lexxy-editor[data-mention-recovery=?]",
+      [ { id: "here", handle: "here", name: "@here", occurrence: 0 } ].to_json
+  end
+
+  test "an individually selected self mention does not notify the sender alongside @all" do
+    sign_in_as users(:one)
+    [ [ "all", users(:one).id ], [ users(:one).id, "all" ] ].each do |ids|
+      post comments_path, params: { comment: {
+        body: "<p><span data-comment-mention-id='all'>@all</span> @one</p>", mention_user_ids: ids, mention_occurrences: [ 0, 0 ]
+      } }
+      assert_redirected_to threads_path
+      assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    end
+  end
+
   test "missing comment body follows normal validation even with selected mentions" do
     sign_in_as users(:one)
 
@@ -192,7 +723,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     assert_equal "@two ", Nokogiri::HTML.fragment(Comment.last.body.body.to_html).at_css("p").children.first.text
   end
 
-  test "selected IDs and occurrences stay aligned at the first 50 positions" do
+  test "selected IDs and occurrences stay aligned when invalid IDs precede them" do
     target = users(:two)
     target.update!(display_name: "Selected Two")
     sign_in_as users(:one)
@@ -205,7 +736,57 @@ class MentionsTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to threads_path
     assert_equal [ target ], Comment.last.mentioned_users.to_a
-    assert_equal "@two Selected Two @one", Comment.last.body.to_plain_text.strip
+    assert_equal "@two Selected Two #{users(:one).mention_name}", Comment.last.body.to_plain_text.strip
+  end
+
+  test "special selections after 50 individual IDs retain their matching occurrences" do
+    Comment.create!(user: users(:two), body: "Earlier Threads")
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='all'>@all</span> " \
+        "<span data-comment-mention-id='here'>@here</span></p>",
+      mention_user_ids: Array.new(50, users(:one).id) + [ "all", "here" ],
+      mention_occurrences: Array.new(52, 0)
+    } }
+
+    assert_redirected_to threads_path
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    assert_equal [ "@all", "@here" ],
+      Nokogiri::HTML.fragment(Comment.last.body.body.to_html).css("strong.font-semibold").map(&:text)
+  end
+
+  test "special selections after the old metadata cutoff retain their matching occurrences" do
+    Comment.create!(user: users(:two), body: "Earlier Threads")
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='all'>@all</span> " \
+        "<span data-comment-mention-id='here'>@here</span></p>",
+      mention_user_ids: Array.new(110, users(:one).id) + [ "all", "here" ],
+      mention_occurrences: Array.new(112, 0)
+    } }
+
+    assert_redirected_to threads_path
+    assert_equal [ users(:two).id ], Comment.last.comment_mentions.pluck(:user_id)
+    assert_equal [ "@all", "@here" ],
+      Nokogiri::HTML.fragment(Comment.last.body.body.to_html).css("strong.font-semibold").map(&:text)
+  end
+
+  test "an intact numeric @all marker without selected metadata never becomes a global mention" do
+    target = User.create!(email_address: "all@example.com", password: "password",
+      first_name: "All", last_name: "Player")
+    sign_in_as users(:one)
+
+    [ {}, { mention_user_ids: Array.new(110, users(:one).id) + [ target.id ],
+      mention_occurrences: Array.new(111, "invalid") } ].each do |selection|
+      assert_no_enqueued_jobs(only: CommentMentionsJob) do
+        post comments_path, params: { comment: {
+          body: "<p><span data-comment-mention-id='#{target.id}'>@all</span></p>", **selection
+        } }
+      end
+      assert_empty Comment.last.comment_mentions
+    end
   end
 
   test "game comments retain selection by ID without adding links" do
@@ -255,6 +836,102 @@ class MentionsTest < ActionDispatch::IntegrationTest
     get threads_path
     assert_select "li#comment_#{comment.id} .lexxy-content", text: /@two Selected Two/
     assert_select "li#comment_#{comment.id} .lexxy-content [data-comment-mention-id]", count: 0
+  end
+
+  test "split marked user mention does not notify when its name cannot be rendered" do
+    target = users(:two)
+    sign_in_as users(:one)
+
+    assert_no_enqueued_jobs(only: CommentMentionsJob) do
+      post comments_path, params: { comment: {
+        body: "<p><span data-comment-mention-id='#{target.id}'>@t<em>wo</em></span> @two</p>",
+        mention_user_ids: [ target.id ], mention_occurrences: [ 1 ]
+      } }
+    end
+
+    assert_redirected_to threads_path
+    comment = Comment.last
+    assert_empty comment.comment_mentions
+    assert_equal "@two @two", comment.body.to_plain_text.strip
+    assert_empty Nokogiri::HTML.fragment(comment.body.body.to_html).css("strong.font-semibold")
+  end
+
+  test "malformed matching marker does not hide a valid same-user marker without metadata" do
+    target = users(:two)
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='#{target.id}'>@t<em>wo</em></span> " \
+        "<span data-comment-mention-id='#{target.id}'>@two</span></p>",
+      mention_user_ids: [ target.id ]
+    } }
+
+    assert_equal [ target ], Comment.last.mentioned_users.to_a
+    saved = Nokogiri::HTML.fragment(Comment.last.body.body.to_html)
+    assert_equal "@two #{target.mention_name}", saved.text.strip
+    assert_equal [ target.mention_name ], saved.css("strong.font-semibold").map(&:text)
+  end
+
+  test "invalid first identity cannot reserve an occurrence for a valid duplicate handle" do
+    first = users(:two)
+    second = User.create!(email_address: "two@other.test", password: "password",
+      first_name: "Other", last_name: "Two")
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='#{first.id}'>@t<em>wo</em></span> " \
+        "<span data-comment-mention-id='#{second.id}'>@two</span></p>",
+      mention_user_ids: [ first.id, second.id ], mention_occurrences: [ 1, 1 ]
+    } }
+
+    assert_equal [ second ], Comment.last.mentioned_users.to_a
+    saved = Nokogiri::HTML.fragment(Comment.last.body.body.to_html)
+    assert_equal "@two #{second.mention_name}", saved.text.strip
+    assert_equal [ second.mention_name ], saved.css("strong.font-semibold").map(&:text)
+  end
+
+  test "multiple selected occurrences with one valid marker render only that marker" do
+    target = users(:two)
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p>@two <span data-comment-mention-id='#{target.id}'>@two</span></p>",
+      mention_user_ids: [ target.id, target.id ]
+    } }
+
+    assert_equal [ target ], Comment.last.mentioned_users.to_a
+    saved = Nokogiri::HTML.fragment(Comment.last.body.body.to_html)
+    assert_equal "@two #{target.mention_name}", saved.text.strip
+    assert_equal [ target.mention_name ], saved.css("strong.font-semibold").map(&:text)
+  end
+
+  test "unrelated malformed same-user marker does not block an explicitly selected plain mention" do
+    target = users(:two)
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='#{target.id}'>not a mention</span> @two</p>",
+      mention_user_ids: [ target.id ], mention_occurrences: [ 0 ]
+    } }
+
+    assert_equal [ target ], Comment.last.mentioned_users.to_a
+    saved = Nokogiri::HTML.fragment(Comment.last.body.body.to_html)
+    assert_equal "not a mention #{target.mention_name}", saved.text.strip
+    assert_empty saved.css("[data-comment-mention-id]")
+  end
+
+  test "unrelated malformed same-user marker does not block inferred valid selection" do
+    target = users(:two)
+    sign_in_as users(:one)
+
+    post comments_path, params: { comment: {
+      body: "<p><span data-comment-mention-id='#{target.id}'>not a mention</span> " \
+        "<span data-comment-mention-id='#{target.id}'>@two</span></p>",
+      mention_user_ids: [ target.id ]
+    } }
+
+    assert_equal [ target ], Comment.last.mentioned_users.to_a
+    assert_equal "not a mention #{target.mention_name}", Comment.last.body.to_plain_text.strip
   end
 
   test "marked selection after a line break infers the second occurrence without metadata" do
@@ -328,7 +1005,8 @@ class MentionsTest < ActionDispatch::IntegrationTest
     saved = Nokogiri::HTML.fragment(comment.reload.body.body.to_html)
     assert_equal [ target.mention_name ], saved.css("strong.font-semibold").map(&:text)
     assert_equal 2, saved.text.scan("@two").size
-    feed = streams.sole.at_css("template #comments_feed")
+    assert_equal 2, streams.size
+    feed = streams.last.at_css("template #comments_feed")
     assert_includes feed.at_css("li#comment_#{comment.id}").text, target.mention_name
     assert_equal [ target.mention_name ], feed.css("li#comment_#{comment.id} .lexxy-content strong.font-semibold").map(&:text)
     get threads_path

@@ -27,6 +27,10 @@ section:is(.threads-comments, .game-chat) lexxy-editor.comment-composer {
   --lexxy-editor-rows: 2lh;
 }
 
+section[data-comments] lexxy-editor.comment-composer {
+  --lexxy-focus-ring-color: #5b927d;
+}
+
 section.threads-comments .threads-list {
   display: flex;
   flex-direction: column;
@@ -371,6 +375,10 @@ section.game-chat .threads-list {
   --lexxy-color-code-token-punctuation: #c9d1d9;
   --lexxy-color-code-token-selector: #7ee787;
   --lexxy-color-code-token-variable: #ffa657;
+}
+
+:is(:root[data-theme="dark"], :root.dark) section[data-comments] lexxy-editor.comment-composer {
+  --lexxy-focus-ring-color: #77a995;
 }
 
 section[data-comments] .comment-attachment-image {

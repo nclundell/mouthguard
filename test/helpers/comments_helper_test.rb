@@ -93,6 +93,13 @@ class CommentsHelperTest < ActionView::TestCase
     assert_equal "@wrong", fragment.text.strip
   end
 
+  test "global mention marker remains literal without a display name" do
+    fragment = render_body("<p><span data-comment-mention-id='all'>@all</span></p>")
+
+    assert_equal "@all", fragment.text.strip
+    assert_empty fragment.css("[data-comment-mention-id]")
+  end
+
   private
 
   def render_body(body, mentioned: nil)

@@ -60,15 +60,43 @@ test("mention popup remains in the viewport when neither side fits", () => {
 
 test("selected mention displays the name but serializes the raw handle and identity", () => {
   const node = new MentionNode("one", 123, "Alice <One>")
-  assert.equal(node.createDOM().textContent, "Alice <One>")
+  const editorSpan = node.createDOM()
+  assert.equal(editorSpan.textContent, "Alice <One>")
+  for (const style of ["font-semibold", "rounded-sm", "px-1", "bg-pine-100", "dark:bg-pine-700"]) {
+    assert.ok(editorSpan.className.split(" ").includes(style), `editor mention should include ${style}`)
+  }
   const serialized = node.exportDOM().element
   assert.equal(serialized.textContent, "@one")
   assert.equal(serialized.dataset.commentMentionId, 123)
+  assert.equal(serialized.className, undefined)
   assert.equal(node.getTextContent(), "@one")
   assert.equal(node.exportJSON().userId, 123)
   assert.equal(MentionNode.importJSON(node.exportJSON()).name, "Alice <One>")
   assert.equal(MentionNode.clone(node).name, "Alice <One>")
   assert.equal(node.isInline(), true)
+})
+
+test("@all selection keeps its literal text and selected identity through serialization and recovery", () => {
+  const mention = new MentionNode("all", "all", "@all")
+  assert.equal(mention.createDOM().textContent, "@all")
+  assert.equal(mention.getTextContent(), "@all")
+  assert.equal(mention.exportDOM().element.dataset.commentMentionId, "all")
+  assert.equal(MentionNode.importJSON(mention.exportJSON()).createDOM().textContent, "@all")
+  const root = { getChildren: () => [mention, { getTextContent: () => " and " }, new MentionNode("one", 1, "One")] }
+  assert.deepEqual(Array.from(selectedMentions(root), ({ id, occurrence }) => [id, occurrence]), [["all", 0], [1, 0]])
+  assert.deepEqual(Array.from(mentionIds(root)), ["all", 1])
+})
+
+test("global mention remains literal and submits its selected occurrence", () => {
+  const all = new MentionNode("all", "all", "@all")
+  const person = new MentionNode("two", 2, "Player")
+  const root = { getChildren: () => [
+    { getTextContent: () => "@all " }, all, { getTextContent: () => " and " }, person
+  ] }
+  assert.equal(all.createDOM().textContent, "@all")
+  assert.equal(all.exportDOM().element.dataset.commentMentionId, "all")
+  assert.deepEqual(Array.from(selectedMentions(root), (entry) => [entry.id, entry.occurrence]),
+    [["all", 1], [2, 0]])
 })
 
 test("suggestion visuals use safe DOM properties and hide decorative images and icons", () => {
@@ -91,6 +119,26 @@ test("suggestion visuals use safe DOM properties and hide decorative images and 
   assert.equal(icon["aria-hidden"], "true")
   assert.equal(icon.children.length, 3)
   assert.equal(elements.filter((element) => element.tag === "img").length, 1)
+})
+
+test("special suggestions use a decorative group icon without an image or @ glyph", () => {
+  const document = {
+    createElement: (tag) => ({
+      tag,
+      setAttribute(name, value) { this[name] = value },
+      append(child) { (this.children ||= []).push(child) }
+    }),
+    createElementNS: (_, tag) => document.createElement(tag)
+  }
+  const suggestionAvatar = vm.runInNewContext(`${source}\nsuggestionAvatar`, { document, nodes })
+  for (const id of ["all", "here"]) {
+    const avatar = suggestionAvatar({ id, name: `@${id}`, avatar_url: null })
+    assert.equal(avatar.tag, "svg")
+    assert.equal(avatar["aria-hidden"], "true")
+    assert.equal(avatar.children.length, 4)
+    assert.equal(avatar.children[0].tag, "path")
+    assert.equal(avatar.textContent, undefined)
+  }
 })
 
 test("only surviving mention nodes submit IDs", () => {
@@ -185,7 +233,7 @@ function popupHarness(
   function element(tag) {
     const handlers = {}
     return {
-      tag, children: [], className: "", textContent: "",
+      tag, children: [], dataset: {}, className: "", textContent: "",
       setAttribute(name, value) { this[name] = value },
       addEventListener(name, handler) { handlers[name] = handler },
       click() { handlers.click?.() },
@@ -285,6 +333,52 @@ test("arrow keys navigate announced suggestions and Enter selects the active ide
   assert.equal(menu.classList.contains("hidden"), true)
   assert.equal(root["aria-expanded"], "false")
   assert.equal(root["aria-activedescendant"], undefined)
+})
+
+test("selecting the global suggestion inserts a literal @all mention", async () => {
+  const { listeners, menu } = popupHarness(async () => ({
+    ok: true, json: async () => [{ id: "all", handle: "all", name: "@all", avatar_url: null }]
+  }))
+  let selected
+  nodes.text.splitText = () => [{ replace: (node) => { selected = node } }]
+  listeners.update()
+  await flush()
+  assert.equal(menu.children[0].children[1].textContent, "@all")
+  listeners.keydown({ key: "Enter", preventDefault() {} })
+  assert.equal(selected.userId, "all")
+  assert.equal(selected.createDOM().textContent, "@all")
+  assert.equal(selected.exportDOM().element.textContent, "@all")
+})
+
+test("selecting @here keeps its literal text and selected ID through recovery", async () => {
+  const { listeners, context, menu } = popupHarness(async () => ({
+    ok: true, json: async () => [{ id: "here", handle: "here", name: "@here", avatar_url: null }]
+  }))
+  context.selection = caret("@here")
+  let selected
+  nodes.text.splitText = () => [{ replace: (node) => { selected = node } }]
+  listeners.update()
+  await flush()
+  assert.equal(menu.children[0].children[1].textContent, "@here")
+  listeners.keydown({ key: "Enter", preventDefault() {} })
+  assert.equal(selected.userId, "here")
+  assert.equal(selected.createDOM().textContent, "@here")
+  assert.equal(selected.exportDOM().element.textContent, "@here")
+  assert.equal(selected.exportDOM().element.dataset.commentMentionId, "here")
+
+  const mention = MentionNode.importJSON(selected.exportJSON())
+  const children = [{ getTextContent: () => "@here " }, mention]
+  const root = { getChildren: () => children }
+  const recovery = [{ handle: "here", id: "here", name: "@here", occurrence: 1 }]
+  assert.deepEqual(Array.from(selectedMentions(root), ({ id, occurrence }) => [id, occurrence]), [["here", 1]])
+  children[1] = {
+    getTextContent: () => "@here",
+    splitText() { return [this] },
+    replace(node) { children[1] = node }
+  }
+  restoreMentions(root, recovery)
+  assert.equal(children[1].createDOM().textContent, "@here")
+  assert.deepEqual(Array.from(selectedMentions(root), ({ id, occurrence }) => [id, occurrence]), [["here", 1]])
 })
 
 test("Space selects the active suggestion", async () => {
