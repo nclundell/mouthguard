@@ -22,9 +22,10 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     assert_select "main > section#comments > .comments-header > h1#comments-heading", text: "Trash Talk", count: 1
     assert_select "section[aria-labelledby=threads-games-heading] > div.overflow-x-clip > div.overflow-x-auto" do
       assert_select "a[data-game-status]" do |cards|
-        assert_equal [ live, upcoming, unscheduled, status_completed, completed ].map { |game| game_path(game) },
+        assert_equal [ status_completed, completed, live, upcoming, unscheduled ].map { |game| game_path(game) },
                      cards.map { |card| card["href"] }
-        assert_equal %w[live upcoming upcoming final final], cards.map { |card| card["data-game-status"] }
+        assert_equal %w[final final live upcoming upcoming], cards.map { |card| card["data-game-status"] }
+        assert_equal [ game_path(live) ], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
       end
     end
     assert_select "section[aria-labelledby=threads-games-heading] a[href=?]", game_path(other_season), count: 0
@@ -40,7 +41,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "Threads puts live and upcoming games before a slate of finals with stable kickoff order" do
+  test "Threads keeps a slate of finals in kickoff order ahead of live and upcoming games" do
     finals = 5.times.map { |i| create_game("Final #{i}", start: (5 - i).days.ago, completed: true) }
     upcoming = create_game("Upcoming", start: 2.hours.from_now)
     live = create_game("Live", start: 1.hour.ago)
@@ -51,7 +52,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     get threads_path
 
     assert_select "[aria-label='Season games'] > a" do |cards|
-      assert_equal [ live, upcoming, tied, tbd, *finals ].map { |game| game_path(game) },
+      assert_equal [ *finals, live, upcoming, tied, tbd ].map { |game| game_path(game) },
                    cards.map { |card| card["href"] }
     end
   end
@@ -66,7 +67,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     get threads_path
 
     assert_select "[aria-label='Season games'] > a" do |cards|
-      assert_equal [ earlier, later, upcoming, final ].map { |game| game_path(game) }, cards.map { |card| card["href"] }
+      assert_equal [ final, earlier, later, upcoming ].map { |game| game_path(game) }, cards.map { |card| card["href"] }
       assert_equal [ game_path(earlier) ], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
     end
   end
@@ -81,7 +82,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     get threads_path
 
     assert_select "[aria-label='Season games'] > a" do |cards|
-      assert_equal game_path(upcoming), cards.first["href"]
+      assert_equal [ old, recent, upcoming ].map { |game| game_path(game) }, cards.first(3).map { |card| card["href"] }
       assert_equal [ game_path(recent) ], cards.select { |card| card["data-featured"] == "true" }.map { |card| card["href"] }
       assert_includes cards.map { |card| card["href"] }, game_path(old)
     end

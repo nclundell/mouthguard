@@ -9,9 +9,7 @@ class ThreadsController < ApplicationController
                   has_older_comments: @has_older_comments, chat: true }
     end
 
-    @games = Game.current.includes(:home, :away).to_a.sort_by do |game|
-      [ game.completed? || game.status == "completed" ? 1 : 0, game.start.nil? ? 1 : 0, game.start || 0, game.id ]
-    end
+    @games = Game.current.includes(:home, :away).to_a.sort_by { |game| [ game.start.nil? ? 1 : 0, game.start || 0, game.id ] }
     now = Time.current
     @featured_game = @games.find { |game| !game.completed? && game.status != "completed" && game.start && game.start <= now } ||
                      @games.reverse.find { |game| game.start && (game.completed? || game.status == "completed") } ||

@@ -59,3 +59,43 @@ test("Threads reselects the earliest live game after a broadcast replaces the fe
   assert.equal(later.dataset.featured, "true")
   controller.disconnect()
 })
+
+test("Threads features the latest scheduled final without changing chronological card order", () => {
+  const { controller } = carousel(false)
+  const cards = [
+    { id: "threads_game_1", dataset: { gameStatus: "final", gameKickoff: "2026-01-01T12:00:00Z" } },
+    { id: "threads_game_2", dataset: { gameStatus: "final", gameKickoff: "2026-01-02T12:00:00Z" } },
+    { id: "threads_game_3", dataset: { gameStatus: "upcoming", gameKickoff: "2026-01-04T12:00:00Z" } },
+    { id: "threads_game_4", dataset: { gameStatus: "final" } }
+  ]
+  controller.trackTarget.querySelectorAll = () => cards
+  controller.connect()
+  mutations.at(-1)()
+  assert.deepEqual(cards.map((card) => card.id), ["threads_game_1", "threads_game_2", "threads_game_3", "threads_game_4"])
+  assert.deepEqual(cards.map((card) => card.dataset.featured), ["false", "true", "false", "false"])
+
+  cards[1] = { id: "threads_game_2", dataset: { gameStatus: "live", gameKickoff: "2026-01-02T12:00:00Z" } }
+  cards[2] = { id: "threads_game_3", dataset: { gameStatus: "live", gameKickoff: "2026-01-04T12:00:00Z" } }
+  mutations.at(-1)()
+  assert.deepEqual(cards.map((card) => card.dataset.featured), ["false", "true", "false", "false"])
+
+  cards[1].dataset.gameStatus = "upcoming"
+  cards[2].dataset.gameStatus = "upcoming"
+  cards[0].dataset.gameStatus = "upcoming"
+  cards[3].dataset.gameStatus = "upcoming"
+  mutations.at(-1)()
+  assert.deepEqual(cards.map((card) => card.dataset.featured), ["false", "false", "false", "false"])
+  controller.disconnect()
+})
+
+test("Threads features the highest id when finals have no kickoff", () => {
+  const { controller } = carousel(false)
+  const cards = [
+    { id: "threads_game_10", dataset: { gameStatus: "final" } },
+    { id: "threads_game_2", dataset: { gameStatus: "final" } },
+    { id: "threads_game_3", dataset: { gameStatus: "upcoming" } }
+  ]
+  controller.trackTarget.querySelectorAll = () => cards
+  controller.refreshFeatured()
+  assert.deepEqual(cards.map((card) => card.dataset.featured), ["true", "false", "false"])
+})
