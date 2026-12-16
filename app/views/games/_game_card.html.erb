@@ -10,12 +10,13 @@
   <% if scoreboard_status == "final" %>
     <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-neutral-600 dark:text-neutral-300">Final</span>
   <% elsif scoreboard_status == "live" %>
-    <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= [ "Live", ("Period #{game.period}" if game.period.present?), game.clock.presence ].compact.join(" · ") %></span>
+    <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= [ "Live", game_period_label(game.period), game.clock.presence ].compact.join(" · ") %></span>
   <% end %>
 
   <div class="mt-auto pt-4">
-    <div class="grid grid-cols-2 gap-4">
-      <% [[game.away, game.away_points], [game.home, game.home_points]].each do |team, points| %>
+    <% scored = !game.away_points.nil? || !game.home_points.nil? %>
+    <div class="grid <%= scored ? 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2' : 'grid-cols-2 gap-4' %>">
+      <% [game.away, game.home].each_with_index do |team, index| %>
         <div class="flex min-w-0 flex-col items-center gap-2 text-center">
           <% if team&.logos&.first.present? %>
             <% logo = team.logos.find { |url| url.include?("/logos/") } || team.logos.first %>
@@ -24,18 +25,16 @@
             <%= image_tag dark_logo, alt: "", class: "hidden size-10 object-contain dark:block" if dark_logo %>
           <% end %>
           <span class="min-w-0 break-words font-medium"><%= team&.school.presence || "TBD" %></span>
-          <% unless points.nil? %>
-            <span class="text-lg font-semibold"><%= points %></span>
-          <% end %>
         </div>
+        <% if scored && index.zero? %>
+          <span data-game-scoreline class="self-center whitespace-nowrap text-center text-lg font-semibold"><%= [game.away_points, game.home_points].map { |points| points.nil? ? "–" : points }.join(" – ") %></span>
+        <% end %>
       <% end %>
     </div>
 
     <% if game.start %>
       <time datetime="<%= game.start.iso8601 %>" data-controller="local-time" class="mt-4 block text-center text-sm text-neutral-600 dark:text-neutral-300"><%= game.start.strftime("%b %-d, %Y at %-I:%M %p") %></time>
     <% end %>
-    <% if game.tv.present? %>
-      <span class="mt-2 block text-center text-sm text-neutral-600 dark:text-neutral-300"><%= game.tv %></span>
-    <% end %>
+    <span class="mt-2 block text-center text-sm text-neutral-600 dark:text-neutral-300"><%= game.tv.presence || "TBD" %></span>
   </div>
 <% end %>

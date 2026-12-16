@@ -35,7 +35,8 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
       assert slides.all? { |slide| slide["class"].split.include?("self-center") }
       assert slides.all? { |slide| (slide["class"].split & %w[ring-2 ring-pine-700 ring-offset-2 dark:ring-pine-400 dark:ring-offset-neutral-900]).empty? }
     end
-    assert_select "#game_#{earliest_live.id} [data-game-status]", text: /Live · Period 2 · 04:12/
+    assert_select "#game_#{earliest_live.id} [data-game-status]", text: /Live · 2nd Quarter · 04:12/
+    assert_select "#game_#{later_live.id} [data-game-status]", text: /Live · 3rd Quarter · 08:40/
     assert_select "#game_#{final.id} [data-game-status]", text: "Final"
     assert_select "#game_#{earliest_live.id} span", text: "VS", count: 1
     assert_select "#game_#{final.id} span", text: "VS", count: 1
@@ -70,6 +71,18 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     assert_select "div.relative.mt-5.overflow-x-clip > [data-carousel-target=track].flex.overflow-x-auto", count: 1
     assert_select "[data-carousel-target=track] > [data-scoreboard-target=slide]", count: 2
     assert_select "div.relative.mt-5 > button[data-carousel-target]", count: 2
+  end
+
+  test "scoreboard labels live overtime and provider period text" do
+    overtime = scoreboard_game("Overtime live", start: 1.hour.ago, period: "6", clock: "02:00")
+    half = scoreboard_game("Halftime live", start: 2.hours.ago, period: "Half")
+
+    get root_path
+
+    assert_select "#game_#{overtime.id} [data-game-status]", text: "Live · 2OT · 02:00"
+    assert_select "#game_#{half.id} [data-game-status]", text: "Live · Halftime"
+    card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: overtime }))
+    assert_equal "Live · 2OT · 02:00", card.at_css("[data-game-status]").text
   end
 
   test "scoreboard focuses latest finished game when no games are live" do

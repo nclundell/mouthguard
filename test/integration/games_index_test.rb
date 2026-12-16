@@ -36,17 +36,18 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
     assert_select "main a#game_#{game.id}.flex.flex-col.h-full[href=?]", game_path(game), count: 1 do
       assert_select "h2.text-center", text: "Championship"
       assert_select "div.mt-auto", count: 1 do
-        assert_select "div.grid.grid-cols-2", count: 1 do
+        assert_select "div.grid[class~='grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]']", count: 1 do
           assert_select "div.flex.flex-col.items-center", count: 2
           assert_select "div.flex.flex-col.items-center:first-child" do
             assert_select "img[src='https://example.com/logos/48/away.png'][alt=''][class~='block'][class~='dark:hidden']", count: 1
             assert_select "img[src='https://example.com/logos-dark/48/away.png'][alt=''][class~='hidden'][class~='dark:block'] + span", text: "Away School"
-            assert_select "span + span", text: "0"
+            assert_select "span + span", count: 0
           end
-          assert_select "div.flex.flex-col.items-center:last-child" do
+          assert_select "[data-game-scoreline].self-center:nth-child(2)", text: "0 – 42", count: 1
+          assert_select "div.flex.flex-col.items-center:nth-child(3)" do
             assert_select "img[src='https://example.com/logos/48/home.png'][alt=''][class~='size-10']:not([class~='dark:hidden']) + span", text: "Home School"
             assert_select "img[src='https://example.com/logos/48/home.png']", count: 1
-            assert_select "span + span", text: "42"
+            assert_select "span + span", count: 0
           end
         end
         assert_select "time.text-center[data-controller='local-time'][datetime=?]", start.iso8601,
@@ -90,10 +91,24 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
           assert_select "div.flex.flex-col.items-center:last-child > span", text: "TBD"
           assert_select "span + span", count: 0
         end
+        assert_select "[data-game-scoreline]", count: 0
         assert_select "time", count: 0
-        assert_select "span.text-center", count: 0
+        assert_select "span.text-center", text: "TBD", count: 1
       end
       assert_select "img", count: 0
+    end
+  end
+
+  test "one-sided scores show the known score and a dash for the missing side" do
+    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
+                        home_points: 29)
+    sign_in_as users(:one)
+
+    get games_path
+
+    assert_response :success
+    assert_select "main a#game_#{game.id}" do
+      assert_select "div.grid > [data-game-scoreline].self-center:nth-child(2)", text: "– – 29", count: 1
     end
   end
 

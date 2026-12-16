@@ -299,7 +299,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
 
     get game_path(game)
 
-    assert_select "[data-matchup] > span + [data-game-status]", text: "Period 2 · 08:34", count: 1
+    assert_select "[data-matchup] > span + [data-game-status]", text: "2nd Quarter · 08:34", count: 1
     assert_select "[data-matchup] > span", text: "VS", count: 1
     assert_select "[data-score]", count: 0
     assert_select "[data-matchup] table[aria-label='Box score']", count: 0
@@ -314,7 +314,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
 
     get game_path(game)
 
-    assert_select "[data-matchup] > span + [data-game-status]", text: "Period 2 · 08:34", count: 1
+    assert_select "[data-matchup] > span + [data-game-status]", text: "2nd Quarter · 08:34", count: 1
     assert_select "[data-matchup] > span", text: "VS", count: 1
     assert_select "[data-matchup] table[aria-label='Box score']", count: 0
     assert_select "[data-score]", count: 0
@@ -327,7 +327,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
 
     get game_path(game)
 
-    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "Period 2 · 08:34", count: 1
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "2nd Quarter · 08:34", count: 1
     assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?]", game.start.iso8601
   end
 
@@ -350,7 +350,17 @@ class GameShowTest < ActionDispatch::IntegrationTest
     get game_path(game)
 
     assert_select "[data-matchup] table[aria-label='Box score']", count: 1
-    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "Period 2", count: 1
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "2nd Quarter", count: 1
+  end
+
+  test "live overtime uses football terminology beneath the box score" do
+    game = Game.create!(cfbd_id: 91_023, start: 1.hour.ago, period: "5", clock: "03:00",
+                        away_points: 24, home_points: 24)
+    sign_in_as users(:one)
+
+    get game_path(game)
+
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "Overtime · 03:00", count: 1
   end
 
   test "live games with only a clock show it beneath box score" do
