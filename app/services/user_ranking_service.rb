@@ -30,13 +30,13 @@ class UserRankingService
     winners_determined = contenders.one? ||
                          (leader_points.to_i.positive? && contenders.all? { |contender| contender[:rank] == 1 })
     rows.map do |row|
-      status = if !row[:can_win]
-                 "Eliminated"
-               elsif winners_determined
-                 "Winner"
-               else
-                 "Can win"
-               end
+      if !row[:can_win]
+        status = "Eliminated"
+      elsif winners_determined
+        status = "Winner"
+      else
+        status = "Can win"
+      end
       { user: row[:user], score: row[:score], rank: row[:rank], status: status }
     end
   end

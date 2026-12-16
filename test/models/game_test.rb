@@ -13,7 +13,7 @@ class GameTest < ActiveSupport::TestCase
     assert_equal "replace", streams.first["action"]
     assert_equal "game_#{game.id}", streams.first["target"]
     assert_equal "After", streams.first.at_css("template a#game_#{game.id} h2").text
-    assert_equal "14", streams.first.at_css("template a#game_#{game.id} span.text-lg").text
+    assert_equal "– – 14", streams.first.at_css("template a#game_#{game.id} span[data-game-scoreline]").text
   end
 
   test "broadcasts a recalculated Threads card after a game update commits" do

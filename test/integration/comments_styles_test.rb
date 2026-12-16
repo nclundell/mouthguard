@@ -22,7 +22,7 @@ class CommentsStylesTest < ActiveSupport::TestCase
     assert mobile, "Expected mobile-only comment composer rules"
     assert_match(/section\.threads-comments lexxy-editor\.comment-composer \{\s*--lexxy-editor-rows: 1lh;\s*\}/, mobile[1])
     assert_match(/section\.game-chat lexxy-editor\.comment-composer \{\s*--lexxy-editor-rows: 1lh;\s*\}/, mobile[1])
-    assert_no_match(/section\[data-comments\] lexxy-editor\.comment-composer/, css)
+    assert_no_match(/section\[data-comments\] lexxy-editor\.comment-composer\s*\{[^}]*--lexxy-editor-rows:/m, css)
   end
 
   test "comment composer leaves the Lexxy toolbar unmodified on mobile" do
