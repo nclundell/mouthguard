@@ -75,7 +75,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
   test "scoreboard labels live overtime and provider period text" do
     overtime = scoreboard_game("Overtime live", start: 1.hour.ago, period: "6", clock: "02:00")
-    half = scoreboard_game("Halftime live", start: 2.hours.ago, period: "Half")
+    half = scoreboard_game("Halftime live", start: 2.hours.ago, period: "Half", clock: "00:00")
 
     get root_path
 
@@ -83,6 +83,18 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
     assert_select "#game_#{half.id} [data-game-status]", text: "Live · Halftime"
     card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: overtime }))
     assert_equal "Live · 2OT · 02:00", card.at_css("[data-game-status]").text
+    half_card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: half }))
+    assert_equal "Live · Halftime", half_card.at_css("[data-game-status]").text
+  end
+
+  test "scoreboard and game cards label the end of the second quarter halftime" do
+    game = scoreboard_game("Halftime", start: 1.hour.ago, period: "2", clock: "00:00")
+
+    get root_path
+
+    assert_select "#game_#{game.id} [data-game-status]", text: "Live · Halftime"
+    card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: game }))
+    assert_equal "Live · Halftime", card.at_css("[data-game-status]").text
   end
 
   test "scoreboard focuses latest finished game when no games are live" do

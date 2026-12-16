@@ -16,4 +16,17 @@ module GamesHelper
       value
     end
   end
+
+  def game_period_status_label(period, clock:)
+    return "Halftime" if period.to_s.strip == "2" && /\A0{1,2}:00\z/.match?(clock.to_s.strip)
+
+    game_period_label(period)
+  end
+
+  def game_period_status_parts(period, clock:)
+    label = game_period_status_label(period, clock: clock)
+    return [ "Halftime" ] if label == "Halftime"
+
+    [ label, clock.presence ].compact
+  end
 end

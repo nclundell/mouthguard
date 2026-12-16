@@ -10,7 +10,7 @@
   <% if scoreboard_status == "final" %>
     <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-neutral-600 dark:text-neutral-300">Final</span>
   <% elsif scoreboard_status == "live" %>
-    <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= [ "Live", game_period_label(game.period), game.clock.presence ].compact.join(" · ") %></span>
+    <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= ([ "Live" ] + game_period_status_parts(game.period, clock: game.clock)).join(" · ") %></span>
   <% end %>
 
   <div class="mt-auto pt-4">

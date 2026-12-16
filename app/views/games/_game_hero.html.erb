@@ -21,7 +21,7 @@
               <% if game.completed? %>
                 <p data-game-status class="mt-3 text-sm font-bold uppercase tracking-widest text-neutral-600 dark:text-neutral-300">FINAL</p>
               <% elsif game.start && game.start <= Time.current && (game.period.present? || game.clock.present?) %>
-                <p data-game-status class="mt-3 text-sm font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= [game_period_label(game.period), game.clock.presence].compact.join(" · ") %></p>
+                <p data-game-status class="mt-3 text-sm font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= game_period_status_parts(game.period, clock: game.clock).join(" · ") %></p>
               <% end %>
             </div>
           <% end %>

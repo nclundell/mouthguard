@@ -331,6 +331,16 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?]", game.start.iso8601
   end
 
+  test "live game hero labels the end of the second quarter halftime" do
+    game = Game.create!(cfbd_id: 91_024, start: 1.hour.ago, status: "in_progress",
+                        period: "2", clock: "00:00", away_points: 7, home_points: 3)
+    sign_in_as users(:one)
+
+    get game_path(game)
+
+    assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "Halftime", count: 1
+  end
+
   test "live games without period or clock omit status beneath box score" do
     game = Game.create!(cfbd_id: 91_017, start: 1.hour.ago, status: "in_progress",
                         away_points: 7, home_points: 3)
