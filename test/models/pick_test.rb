@@ -55,10 +55,14 @@ class PickTest < ActiveSupport::TestCase
     assert_nil pick.reload.team
   end
 
-  test "locked and open scopes follow game kickoff including unknown starts" do
+  test "locked and open scopes include only current-season games at their kickoff state" do
     travel_to Time.zone.local(2026, 11, 21, 12) do
       picks = [ 1.hour.from_now, Time.current, 1.hour.ago, nil ].each_with_index.map do |start, index|
-        game = Game.create!(cfbd_id: 12400 + index, start: start)
+        game = Game.create!(cfbd_id: 12400 + index, season: Current.season, start: start)
+        Pick.create!(game: game, user: users(:one))
+      end
+      [ 1.hour.from_now, 1.hour.ago, nil ].each_with_index do |start, index|
+        game = Game.create!(cfbd_id: 12404 + index, season: Current.season - 1, start: start)
         Pick.create!(game: game, user: users(:one))
       end
 

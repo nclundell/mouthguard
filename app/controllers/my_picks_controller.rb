@@ -1,8 +1,9 @@
 class MyPicksController < ApplicationController
   def index
-    Current.user.seed_picks
+    user = Current.user
+    user.seed_picks
 
-    @picks = Current.user.full_picks
+    @picks = user.picks.open + user.picks.locked
   end
 
   def update

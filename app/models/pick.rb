@@ -6,8 +6,8 @@ class Pick < ApplicationRecord
   validate :team_plays_in_game
 
   scope :correct, -> { where(correct: true) }
-  scope :locked, -> { joins(:game).merge(Game.locked) }
-  scope :open, -> { joins(:game).merge(Game.open) }
+  scope :locked, -> { joins(:game).merge(Game.locked).merge(Game.current) }
+  scope :open, -> { joins(:game).merge(Game.open).merge(Game.current) }
 
   def locked?
     game.locked?

@@ -31,9 +31,14 @@ class MyPicksTest < ActionDispatch::IntegrationTest
 
   test "only own current-season picks are displayed with both teams and logos" do
     other_pick = Pick.create!(user: @other_user, game: @game, team: @home)
+    Game.create!(cfbd_id: @game.cfbd_id + 2, season: Current.season,
+                 notes: "Locked Bowl", away: @away, home: @home, start: 1.day.ago)
     old_game = Game.create!(cfbd_id: @game.cfbd_id + 1, season: Current.season - 1,
-                            notes: "Old Bowl", away: @away, home: @home)
+                            notes: "Old Bowl", away: @away, home: @home, start: 2.days.from_now)
+    old_locked_game = Game.create!(cfbd_id: @game.cfbd_id + 3, season: Current.season - 1,
+                                   notes: "Old Locked Bowl", away: @away, home: @home, start: 1.day.ago)
     Pick.create!(user: @user, game: old_game, team: @away)
+    Pick.create!(user: @user, game: old_locked_game, team: @away)
 
     assert_not @user.picks.exists?(game: @game)
     assert_no_difference "@other_user.picks.count" do
@@ -43,7 +48,8 @@ class MyPicksTest < ActionDispatch::IntegrationTest
     assert_response :success
     pick = @user.picks.find_by!(game: @game)
     assert_select "main h1", text: "My Picks"
-    assert_select "main article", count: 1 do
+    assert_select "main article", count: 2
+    assert_select "main article", text: /New Bowl/, count: 1 do
       assert_select "h2", text: "New Bowl"
       assert_select "form[action=?]", my_pick_path(pick), count: 1 do
         assert_select "button[name=team_id][value=?][class~='border-2'][class~='border-transparent'][class~='hover:border-pine-600'][class~='dark:hover:border-pine-400']", @away.id.to_s, text: /Away School/
@@ -53,8 +59,12 @@ class MyPicksTest < ActionDispatch::IntegrationTest
       assert_select "img[src='https://example.com/logos-dark/48/away.png'][class~='dark:block']"
       assert_select "img[src='https://example.com/logos/48/home.png']", count: 1
     end
+    assert_select "main article", text: /Locked Bowl/, count: 1 do
+      assert_select "span[aria-label='Picks locked']", count: 1
+    end
     assert_select "main form[action=?]", my_pick_path(other_pick), count: 0
     assert_select "main", text: /Old Bowl/, count: 0
+    assert_select "main", text: /Old Locked Bowl/, count: 0
     assert_equal 1, @user.picks.where(game: @game).count
   end
 
