@@ -163,7 +163,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     away = Team.create!(cfbd_id: 91_001, school: "Away School",
                         logos: [ "https://example.com/logos-dark/48/away.png", "https://example.com/logos/48/away.png" ])
     home = Team.create!(cfbd_id: 91_002, school: "Home School", logos: [ "https://example.com/logos/48/home.png" ])
-    kickoff = Time.zone.local(2026, 12, 20, 18, 30)
+    kickoff = 1.day.from_now
     game = Game.create!(cfbd_id: 91_003, notes: "Championship Bowl", away: away, home: home,
                         away_points: 0, home_points: 42, period: "1", clock: "14:00", start: kickoff, tv: "ESPN")
     sign_in_as users(:one)
@@ -193,7 +193,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "img[src='https://example.com/logos/48/home.png'][alt='']", count: 1
     assert_select "h1#matchup-title + p > time[data-kickoff][datetime=?][data-controller='local-time']", kickoff.iso8601
     assert_select "[data-matchup] [data-game-status]", count: 0
-    assert_select "[data-matchup-header] > p", text: /Dec 20, 2026 at 6:30 PM\s*\|\s*ESPN/
+    assert_select "[data-matchup-header] > p", text: /#{Regexp.escape(kickoff.strftime("%b %-d, %Y at %-I:%M %p"))}\s*\|\s*ESPN/
     assert_select "[data-matchup-header] > p > time[data-kickoff] + [data-broadcast]", text: "ESPN", count: 1
     assert_select "[data-matchup-content] [data-broadcast]", count: 0
     assert_select "[data-matchup-content] div[class~='mt-5'][class~='border-t']", count: 0
