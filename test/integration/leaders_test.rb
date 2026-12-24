@@ -29,6 +29,62 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_select "main article:nth-of-type(2) .bg-red-100.dark\\:bg-red-900", 1
   end
 
+  test "leaderboard preserves ranking order and loads avatars in bulk" do
+    first, second = users(:one), users(:two)
+    first.update!(display_name: "Zoe")
+    second.update!(display_name: "Alice")
+    third = User.create!(email_address: "bob@example.com", password: "password",
+                         first_name: "Bob", last_name: "Example", display_name: "Bob")
+    [ first, second, third ].each { |user| user.avatar.attach(fixture_file_upload("avatar.svg", "image/svg+xml")) }
+    sign_in_as first
+    get leaders_path
+    assert_response :success
+    assert_select "main article img", count: 3 do |images|
+      assert_equal [ "Avatar for Alice", "Avatar for Bob", "Avatar for Zoe" ], images.map { |image| image["alt"] }
+    end
+
+    attachment_queries = []
+    subscriber = ->(_name, _start, _finish, _id, payload) {
+      attachment_queries << payload[:sql] if payload[:sql].match?(/FROM "active_storage_(attachments|blobs)"/)
+    }
+
+    leaders = nil
+    ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+      controller = LeadersController.new
+      controller.index
+      leaders = controller.instance_variable_get(:@leaders)
+    end
+
+    assert_equal [ "Alice", "Bob", "Zoe" ], leaders.map { |row| row[:user].display_name }
+    assert_equal 2, attachment_queries.size, attachment_queries.inspect
+    assert leaders.all? { |row| row[:user].association(:avatar_attachment).loaded? }
+    assert leaders.all? { |row| row[:user].avatar_attachment.association(:blob).loaded? }
+  end
+
+  test "leaderboard skips ranked users missing when users are loaded" do
+    first, second = users(:one), users(:two)
+    sign_in_as first
+    rankings = [
+      { user_id: first.id, rank: 1, score: 2, status: "Winner" },
+      { user_id: -1, rank: 2, score: 1, status: "Eliminated" },
+      { user_id: second.id, rank: 3, score: 0, status: "Eliminated" }
+    ]
+
+    original_call = UserRankingService.method(:call)
+    begin
+      UserRankingService.define_singleton_method(:call) { |**| rankings }
+      get leaders_path
+    ensure
+      UserRankingService.define_singleton_method(:call, original_call)
+    end
+
+    assert_response :success
+    assert_select "main section[aria-label=Leaderboard] article", count: 2
+    assert_select "main article [aria-label^='Rank']", count: 2 do |ranks|
+      assert_equal [ "Rank 1", "Rank 3" ], ranks.map { |rank| rank["aria-label"] }
+    end
+  end
+
   test "tied winners each receive a crown" do
     first, second = users(:one), users(:two)
     Pick.create!(user: first, game: Game.create!(cfbd_id: 99_002, season: Current.season, start: 1.day.ago), correct: true)
