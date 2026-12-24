@@ -5,7 +5,8 @@ export default class extends Controller {
 
   connect() {
     this.overlay = document.createElement("div")
-    this.overlay.className = "fixed top-0 z-30 hidden overflow-hidden"
+    this.overlay.className = "fixed z-30 hidden overflow-hidden"
+    this.overlay.style.top = "var(--navbar-height, 76px)"
     this.overlay.setAttribute("aria-hidden", "true")
     this.overlayTable = this.tableTarget.cloneNode(false)
     this.overlayTable.removeAttribute("data-picks-sticky-header-target")
@@ -20,6 +21,7 @@ export default class extends Controller {
     this.refresh = this.refresh.bind(this)
     window.addEventListener("scroll", this.update, { passive: true })
     window.addEventListener("resize", this.refresh)
+    window.addEventListener("navbar:resize", this.update)
     this.scrollerTarget.addEventListener("scroll", this.update, { passive: true })
     this.element.addEventListener("picks:filter", this.refresh)
     this.resizeObserver = new ResizeObserver(this.refresh)
@@ -34,6 +36,7 @@ export default class extends Controller {
   disconnect() {
     window.removeEventListener("scroll", this.update)
     window.removeEventListener("resize", this.refresh)
+    window.removeEventListener("navbar:resize", this.update)
     this.scrollerTarget.removeEventListener("scroll", this.update)
     this.element.removeEventListener("picks:filter", this.refresh)
     this.resizeObserver.disconnect()
@@ -48,8 +51,10 @@ export default class extends Controller {
     const scroller = this.scrollerTarget
     const rect = scroller.getBoundingClientRect()
     const headerRect = this.headerTarget.getBoundingClientRect()
+    const measuredHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--navbar-height"))
+    const navbarHeight = Number.isFinite(measuredHeight) ? measuredHeight : 76
     const visible = this.element.getClientRects().length > 0 &&
-      headerRect.bottom <= 0 && rect.bottom > headerRect.height
+      headerRect.top <= navbarHeight && rect.bottom > navbarHeight + headerRect.height
     return {
       visible,
       left: rect.left + scroller.clientLeft,

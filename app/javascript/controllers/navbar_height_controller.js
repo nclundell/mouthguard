@@ -15,5 +15,6 @@ export default class extends Controller {
 
   update() {
     document.documentElement.style.setProperty("--navbar-height", `${this.element.getBoundingClientRect().height}px`)
+    window.dispatchEvent(new Event("navbar:resize"))
   }
 }
