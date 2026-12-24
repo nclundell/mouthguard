@@ -1,6 +1,22 @@
 require "test_helper"
 
 class GamesIndexTest < ActionDispatch::IntegrationTest
+  test "game cards only label explicit in-progress games live" do
+    missing = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, start: 2.hours.ago)
+    unknown = Game.create!(cfbd_id: missing.cfbd_id + 1, season: Current.season, start: 1.hour.ago, status: "scheduled")
+    live = Game.create!(cfbd_id: unknown.cfbd_id + 1, season: Current.season, start: 1.hour.ago, status: "in_progress")
+    final = Game.create!(cfbd_id: live.cfbd_id + 1, season: Current.season, status: "completed")
+    sign_in_as users(:one)
+
+    get games_path
+
+    [ missing, unknown ].each do |game|
+      assert_select "#game_#{game.id}[data-scoreboard-status=upcoming] [data-game-status]", count: 0
+    end
+    assert_select "#game_#{live.id}[data-scoreboard-status=live] [data-game-status]", text: "Live"
+    assert_select "#game_#{final.id}[data-scoreboard-status=final] [data-game-status]", text: "Final"
+  end
+
   test "shows a season schedule empty state without filters or cards" do
     Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season - 1, notes: "Old Bowl")
     sign_in_as users(:one)

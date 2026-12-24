@@ -2,7 +2,7 @@ require "test_helper"
 
 class ThreadsGameStripTest < ActionDispatch::IntegrationTest
   test "Threads links every current-season game and distinguishes live, upcoming, and final" do
-    live = create_game("Live bowl", start: 1.hour.ago, period: "2", clock: "04:12")
+    live = create_game("Live bowl", start: 1.hour.ago, status: "in_progress", period: "2", clock: "04:12")
     upcoming = create_game("Upcoming bowl", start: 1.day.from_now)
     unscheduled = create_game("TBD bowl")
     completed = create_game("Completed bowl", start: 1.day.ago, completed: true)
@@ -44,7 +44,7 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
   test "Threads keeps a slate of finals in kickoff order ahead of live and upcoming games" do
     finals = 5.times.map { |i| create_game("Final #{i}", start: (5 - i).days.ago, completed: true) }
     upcoming = create_game("Upcoming", start: 2.hours.from_now)
-    live = create_game("Live", start: 1.hour.ago)
+    live = create_game("Live", start: 1.hour.ago, status: "in_progress")
     tied = create_game("Tied kickoff", start: upcoming.start)
     tbd = create_game("TBD")
     sign_in_as users(:one)
@@ -58,8 +58,8 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
   end
 
   test "Threads marks the earliest live game without changing card order" do
-    later = create_game("Later live", start: 1.hour.ago)
-    earlier = create_game("Earlier live", start: 2.hours.ago)
+    later = create_game("Later live", start: 1.hour.ago, status: "in_progress")
+    earlier = create_game("Earlier live", start: 2.hours.ago, status: "in_progress")
     upcoming = create_game("Upcoming", start: 1.day.from_now)
     final = create_game("Final", start: 3.hours.ago, status: "completed")
     sign_in_as users(:one)
@@ -99,8 +99,22 @@ class ThreadsGameStripTest < ActionDispatch::IntegrationTest
     assert_select "[data-featured=true]", count: 0
   end
 
+  test "past kickoffs without in-progress status are not live or featured" do
+    final = create_game("Final", start: 3.hours.ago, status: "completed")
+    unknown = create_game("Unknown", start: 2.hours.ago)
+    scheduled = create_game("Scheduled", start: 1.hour.ago, status: "scheduled")
+    sign_in_as users(:one)
+
+    get threads_path
+
+    [ unknown, scheduled ].each do |game|
+      assert_select "a#threads_game_#{game.id}[data-game-status=upcoming].bg-white", count: 1
+    end
+    assert_select "[data-featured=true]#threads_game_#{final.id}", count: 1
+  end
+
   test "Threads subscribes to game updates separately from general comments" do
-    game = create_game("Live bowl", start: 1.hour.ago)
+    game = create_game("Live bowl", start: 1.hour.ago, status: "in_progress")
     sign_in_as users(:one)
 
     get threads_path

@@ -12,8 +12,8 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
   test "scoreboard keeps kickoff chronology while featuring the earliest live game" do
     now = Time.current
-    later_live = scoreboard_game("Later live", start: now - 1.hour, period: "3", clock: "08:40")
-    earliest_live = scoreboard_game("Earliest live", start: now - 3.hours, period: "2", clock: "04:12")
+    later_live = scoreboard_game("Later live", start: now - 1.hour, status: "in_progress", period: "3", clock: "08:40")
+    earliest_live = scoreboard_game("Earliest live", start: now - 3.hours, status: "in_progress", period: "2", clock: "04:12")
     upcoming = scoreboard_game("Upcoming", start: now + 1.day)
     final = scoreboard_game("Final", start: now - 1.day, completed: true)
     older_final = scoreboard_game("Older final", start: now - 2.days, completed: true)
@@ -35,8 +35,8 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
       assert slides.all? { |slide| slide["class"].split.include?("self-center") }
       assert slides.all? { |slide| (slide["class"].split & %w[ring-2 ring-pine-700 ring-offset-2 dark:ring-pine-400 dark:ring-offset-neutral-900]).empty? }
     end
-    assert_select "#game_#{earliest_live.id} [data-game-status]", text: /Live · 2nd Quarter · 04:12/
-    assert_select "#game_#{later_live.id} [data-game-status]", text: /Live · 3rd Quarter · 08:40/
+    assert_select "#game_#{earliest_live.id} [data-game-status]", text: "2nd Quarter · 04:12"
+    assert_select "#game_#{later_live.id} [data-game-status]", text: "3rd Quarter · 08:40"
     assert_select "#game_#{final.id} [data-game-status]", text: "Final"
     assert_select "#game_#{earliest_live.id} span", text: "VS", count: 1
     assert_select "#game_#{final.id} span", text: "VS", count: 1
@@ -74,25 +74,33 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
   end
 
   test "scoreboard labels live overtime and provider period text" do
-    overtime = scoreboard_game("Overtime live", start: 1.hour.ago, period: "6", clock: "02:00")
-    half = scoreboard_game("Halftime live", start: 2.hours.ago, period: "Half", clock: "00:00")
+    overtime = scoreboard_game("Overtime live", start: 1.hour.ago, status: "in_progress", period: "6", clock: "02:00")
+    half = scoreboard_game("Halftime live", start: 2.hours.ago, status: "in_progress", period: "Half", clock: "00:00")
 
     get root_path
 
-    assert_select "#game_#{overtime.id} [data-game-status]", text: "Live · 2OT · 02:00"
-    assert_select "#game_#{half.id} [data-game-status]", text: "Live · Halftime"
+    assert_select "#game_#{overtime.id} [data-game-status]", text: "2OT · 02:00"
+    assert_select "#game_#{half.id} [data-game-status]", text: "Halftime"
     card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: overtime }))
     assert_equal "Live · 2OT · 02:00", card.at_css("[data-game-status]").text
     half_card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: half }))
     assert_equal "Live · Halftime", half_card.at_css("[data-game-status]").text
   end
 
-  test "scoreboard and game cards label the end of the second quarter halftime" do
-    game = scoreboard_game("Halftime", start: 1.hour.ago, period: "2", clock: "00:00")
+  test "scoreboard labels a live game without period or clock" do
+    game = scoreboard_game("Live without details", start: 1.hour.ago, status: "in_progress")
 
     get root_path
 
-    assert_select "#game_#{game.id} [data-game-status]", text: "Live · Halftime"
+    assert_select "#game_#{game.id}[data-scoreboard-status=live] [data-game-status]", text: "Live"
+  end
+
+  test "scoreboard and game cards label the end of the second quarter halftime" do
+    game = scoreboard_game("Halftime", start: 1.hour.ago, status: "in_progress", period: "2", clock: "00:00")
+
+    get root_path
+
+    assert_select "#game_#{game.id} [data-game-status]", text: "Halftime"
     card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: game }))
     assert_equal "Live · Halftime", card.at_css("[data-game-status]").text
   end
@@ -124,6 +132,18 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-scoreboard-target=slide]", count: 2
     assert_select "[data-featured=true]", count: 0
+  end
+
+  test "past kickoff without an in-progress status stays upcoming and does not outrank a final" do
+    final = scoreboard_game("Final", start: 3.hours.ago, status: "completed")
+    [ nil, "scheduled" ].each do |status|
+      game = scoreboard_game("Unconfirmed", start: 1.hour.ago, status: status, period: "2", clock: "04:12")
+      get root_path
+
+      assert_select "#game_#{game.id}[data-scoreboard-status=upcoming] time[data-game-status]", count: 1
+      assert_select "[data-featured=true] > #game_#{final.id}", count: 1
+      assert_select "[data-scoreboard-context]", text: "Latest results"
+    end
   end
 
   test "scoreboard truncates long bowl names while retaining the full title" do
@@ -177,7 +197,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
   end
 
   test "replacement card changes scoreboard metadata from live to final" do
-    game = scoreboard_game("Finishing game", start: 2.hours.ago)
+    game = scoreboard_game("Finishing game", start: 2.hours.ago, status: "in_progress")
     sign_in_as users(:one)
     get root_path
 
@@ -286,7 +306,7 @@ class ScoreboardTest < ActionDispatch::IntegrationTest
 
   test "scoreboard uses a box score for one-sided scores and line scores without totals" do
     upcoming = scoreboard_game("Partial upcoming", start: 1.day.from_now, away_points: 0)
-    live = scoreboard_game("Partial live", start: 1.hour.ago, home_line_scores: [ 7, 3 ])
+    live = scoreboard_game("Partial live", start: 1.hour.ago, status: "in_progress", home_line_scores: [ 7, 3 ])
 
     get root_path
 

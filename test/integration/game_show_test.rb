@@ -307,6 +307,18 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_equal "in_progress", game.reload.status
   end
 
+  test "past kickoff without in-progress status does not show live details" do
+    game = Game.create!(cfbd_id: 91_025, start: 1.hour.ago, period: "2", clock: "08:34")
+    sign_in_as users(:one)
+
+    get game_path(game)
+
+    assert_select "[data-matchup] [data-game-status]", count: 0
+    game.update!(status: "scheduled")
+    get game_path(game)
+    assert_select "[data-matchup] [data-game-status]", count: 0
+  end
+
   test "live games without score data show status beneath VS" do
     game = Game.create!(cfbd_id: 91_022, start: 1.hour.ago, status: "in_progress",
                         period: "2", clock: "08:34")
@@ -364,7 +376,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
   end
 
   test "live overtime uses football terminology beneath the box score" do
-    game = Game.create!(cfbd_id: 91_023, start: 1.hour.ago, period: "5", clock: "03:00",
+    game = Game.create!(cfbd_id: 91_023, start: 1.hour.ago, status: "in_progress", period: "5", clock: "03:00",
                         away_points: 24, home_points: 24)
     sign_in_as users(:one)
 
@@ -399,7 +411,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "[data-team] [data-score]", count: 0
   end
 
-  test "completed status without completed flag does not show final" do
+  test "completed status without completed flag shows final" do
     game = Game.create!(cfbd_id: 91_007, start: 1.day.ago, completed: false, status: "completed")
     sign_in_as users(:one)
 
@@ -408,7 +420,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[data-matchup] > span", text: "VS"
     assert_select "[data-matchup] > span", text: "VS"
-    assert_select "[data-matchup] [data-game-status]", count: 0
+    assert_select "[data-matchup] [data-game-status]", text: "FINAL"
     assert_equal "completed", game.reload.status
   end
 

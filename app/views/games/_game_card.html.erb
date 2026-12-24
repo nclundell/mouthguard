@@ -1,6 +1,6 @@
 <% scoreboard_status = if game.completed? || game.status == "completed"
                          "final"
-                       elsif game.start && game.start <= Time.current
+                       elsif game.status == "in_progress"
                          "live"
                        else
                          "upcoming"
