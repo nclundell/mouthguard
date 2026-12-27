@@ -8,6 +8,7 @@ class Game < ApplicationRecord
   after_update :update_pick_correctness
   after_update_commit :broadcast_game, if: :saved_changes?
 
+  scope :by_start, -> { order(:start, :id) }
   scope :current, -> { where(season: Current.season) }
   scope :live, -> {
     where("start <= ?", Time.current)

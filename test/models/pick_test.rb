@@ -57,17 +57,17 @@ class PickTest < ActiveSupport::TestCase
 
   test "locked and open scopes include only current-season games at their kickoff state" do
     travel_to Time.zone.local(2026, 11, 21, 12) do
-      picks = [ 1.hour.from_now, Time.current, 1.hour.ago, nil ].each_with_index.map do |start, index|
-        game = Game.create!(cfbd_id: 12400 + index, season: Current.season, start: start)
-        Pick.create!(game: game, user: users(:one))
+      games = [ 1.hour.from_now, Time.current, 1.hour.ago, nil, Time.current, 1.hour.from_now ].each_with_index.map do |start, index|
+        Game.create!(cfbd_id: 12400 + index, season: Current.season, start: start)
       end
+      picks = games.reverse.map { |game| Pick.create!(game: game, user: users(:one)) }.reverse
       [ 1.hour.from_now, 1.hour.ago, nil ].each_with_index do |start, index|
-        game = Game.create!(cfbd_id: 12404 + index, season: Current.season - 1, start: start)
+        game = Game.create!(cfbd_id: 12406 + index, season: Current.season - 1, start: start)
         Pick.create!(game: game, user: users(:one))
       end
 
-      assert_equal picks.values_at(1, 2).map(&:id), Pick.locked.order(:id).pluck(:id)
-      assert_equal picks.values_at(0, 3).map(&:id), Pick.open.order(:id).pluck(:id)
+      assert_equal picks.values_at(2, 1, 4).map(&:id), Pick.locked.pluck(:id)
+      assert_equal picks.values_at(3, 0, 5).map(&:id), Pick.open.pluck(:id)
       assert picks[1].locked?
       assert picks[3].open?
     end

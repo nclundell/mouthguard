@@ -1,7 +1,7 @@
 class GamesController < ApplicationController
   include CommentsPagination
   def index
-    @games = Game.where(season: Current.season).includes(:home, :away).order(:start).to_a
+    @games = Game.current.includes(:home, :away).by_start.to_a
     @bowl_titles = @games.map { |game| game.notes.presence || "Game" }.uniq
     @teams = @games.flat_map { |game| [ game.home, game.away ] }.compact.uniq(&:id)
       .sort_by { |team| [ team.school.to_s.downcase, team.id ] }
