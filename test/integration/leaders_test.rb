@@ -17,9 +17,9 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_select "main ul[aria-label='Status colors'].rounded-lg.border.border-neutral-200.bg-white\\/80.px-3.py-2.dark\\:border-neutral-700.dark\\:bg-neutral-800\\/80 li", count: 3 do |items|
       assert_equal [ "Can win", "Requires changes", "Eliminated" ], items.map { |item| item.text.strip }
       expected_swatches = [
-        %w[bg-green-300 border-neutral-500 dark:bg-green-900 dark:border-neutral-400],
-        %w[bg-yellow-300 border-neutral-500 dark:bg-yellow-900 dark:border-neutral-400],
-        %w[bg-red-300 border-neutral-500 dark:bg-red-900 dark:border-neutral-400]
+        %w[bg-green-400 border-neutral-500 dark:bg-green-900 dark:border-neutral-400],
+        %w[bg-yellow-200 border-neutral-500 dark:bg-yellow-700 dark:border-neutral-400],
+        %w[bg-red-400 border-neutral-500 dark:bg-red-900 dark:border-neutral-400]
       ]
       items.zip(expected_swatches).each do |item, classes|
         swatch = item.at_css("span[aria-hidden=true]")
@@ -40,8 +40,8 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_select "main article:first-of-type svg[data-icon=crown][aria-hidden=true]", 1
     assert_select "main article:first-of-type svg[data-icon=crown].absolute.-top-2.-left-2.z-10.size-5.-rotate-45.text-amber-500", 1
     assert_select "main article:nth-of-type(2) svg[data-icon=crown]", 0
-    assert_select "main article:first-of-type .bg-green-300.text-green-900.dark\\:bg-green-900.dark\\:text-green-100", 1
-    assert_select "main article:nth-of-type(2) .bg-red-300.text-red-900.dark\\:bg-red-900.dark\\:text-red-100", 1
+    assert_select "main article:first-of-type .bg-green-400.text-green-950.dark\\:bg-green-900.dark\\:text-green-100", 1
+    assert_select "main article:nth-of-type(2) .bg-red-400.text-red-950.dark\\:bg-red-900.dark\\:text-red-100", 1
     assert_select "main article span.block.text-xs", count: 0
   end
 
@@ -102,9 +102,9 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_select "main article [aria-label='1 point']", count: 1
     assert_select "main article [aria-label='0 points']", count: 1
     assert_select "main article span.block.text-xs", count: 0
-    assert_select "main article .bg-green-300.text-green-900.dark\\:bg-green-900.dark\\:text-green-100", count: 1
-    assert_select "main article .bg-yellow-300.text-yellow-900.dark\\:bg-yellow-900.dark\\:text-yellow-100", count: 1
-    assert_select "main article .bg-red-300.text-red-900.dark\\:bg-red-900.dark\\:text-red-100", count: 1
+    assert_select "main article .bg-green-400.text-green-950.dark\\:bg-green-900.dark\\:text-green-100", count: 1
+    assert_select "main article .bg-yellow-200.text-yellow-950.dark\\:bg-yellow-700.dark\\:text-yellow-50", count: 1
+    assert_select "main article .bg-red-400.text-red-950.dark\\:bg-red-900.dark\\:text-red-100", count: 1
     assert_select "main article svg[data-icon=crown]", count: 0
 
     document = Nokogiri::HTML(response.body)
@@ -202,7 +202,7 @@ class LeadersTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "main article [aria-label='Rank 1']", count: 1
     assert_select "main article [aria-label='Rank 2']", count: 1
-    assert_select "main article .bg-green-300.dark\\:bg-green-900", count: 2
+    assert_select "main article .bg-green-400.dark\\:bg-green-900", count: 2
     assert_select "main article span.sr-only", text: "Can win", count: 2
     assert_select "main article [aria-label='2 points']", count: 1
     assert_select "main article [aria-label='0 points']", count: 1
