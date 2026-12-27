@@ -11,6 +11,17 @@ class PicksTest < ActionDispatch::IntegrationTest
     sign_in_as users(:one)
   end
 
+  test "picks grid filters ERADM and omits TV when no channel remains" do
+    @locked.update!(tv: "ESPN, ERADM")
+    @future.update!(tv: "eradm")
+
+    get picks_path
+
+    assert_select "tr#game_#{@locked.id} th[scope=row] span", text: "ESPN", count: 1
+    assert_select "tr#game_#{@future.id} th[scope=row] span", text: /ERADM|TBD/, count: 0
+    assert_no_match(/ERADM/i, response.body)
+  end
+
   test "shows a season picks empty state without filters or comparison tables" do
     Game.where(season: Current.season).delete_all
     create_game(notes: "Old Bowl", start: 1.hour.ago, season: Current.season - 1)

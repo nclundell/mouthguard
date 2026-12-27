@@ -2,19 +2,23 @@ require "test_helper"
 
 class GamesIndexTest < ActionDispatch::IntegrationTest
   test "game cards only label explicit in-progress games live" do
-    missing = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, start: 2.hours.ago)
-    unknown = Game.create!(cfbd_id: missing.cfbd_id + 1, season: Current.season, start: 1.hour.ago, status: "scheduled")
-    live = Game.create!(cfbd_id: unknown.cfbd_id + 1, season: Current.season, start: 1.hour.ago, status: "in_progress")
-    final = Game.create!(cfbd_id: live.cfbd_id + 1, season: Current.season, status: "completed")
+    missing_status = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
+                                  start: 2.hours.ago, status: nil)
+    unknown = Game.create!(cfbd_id: missing_status.cfbd_id + 1, season: Current.season, start: 1.hour.ago, status: "scheduled")
+    live = Game.create!(cfbd_id: unknown.cfbd_id + 1, season: Current.season, start: 1.hour.ago,
+                        status: "in_progress", period: "2", clock: "00:00")
+    final = Game.create!(cfbd_id: live.cfbd_id + 1, season: Current.season, start: 1.hour.ago, status: "completed")
     sign_in_as users(:one)
 
     get games_path
 
-    [ missing, unknown ].each do |game|
-      assert_select "#game_#{game.id}[data-scoreboard-status=upcoming] [data-game-status]", count: 0
+    [ missing_status, unknown ].each do |game|
+      assert_select "#game_#{game.id}[data-scoreboard-status=upcoming] > span[data-game-status]", text: "", count: 1
     end
-    assert_select "#game_#{live.id}[data-scoreboard-status=live] [data-game-status]", text: "Live"
-    assert_select "#game_#{final.id}[data-scoreboard-status=final] [data-game-status]", text: "Final"
+    assert_select "#game_#{live.id}[data-scoreboard-status=live] > span[data-game-status].mt-2.text-center.text-xs.font-bold.uppercase.tracking-widest.text-pine-700.dark\\:text-pine-400",
+                  text: "Live · Halftime", count: 1
+    assert_select "#game_#{final.id}[data-scoreboard-status=final] > span[data-game-status].mt-2.text-center.text-xs.font-bold.uppercase.tracking-widest.text-neutral-600.dark\\:text-neutral-300",
+                  text: "Final", count: 1
   end
 
   test "shows a season schedule empty state without filters or cards" do
@@ -49,7 +53,7 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
       assert_equal [ CommentMention.notification_stream_for(users(:one)).join(":"), "games" ],
         sources.map { |source| Turbo.signed_stream_verifier.verified(source["signed-stream-name"]) }
     end
-    assert_select "main a#game_#{game.id}.flex.flex-col.h-full[href=?]", game_path(game), count: 1 do
+    assert_select "main a#game_#{game.id}.flex.flex-col.h-full[href=?][data-scoreboard-kickoff=?][data-scoreboard-status='upcoming'][data-bowl-title='Championship'][data-away-team-id=?][data-home-team-id=?][data-away-team-school='Away School'][data-home-team-school='Home School'][data-away-team-conference=''][data-home-team-conference='']", game_path(game), start.iso8601, away.id.to_s, home.id.to_s, count: 1 do
       assert_select "h2.text-center", text: "Championship"
       assert_select "div.mt-auto", count: 1 do
         assert_select "div.grid[class~='grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]']", count: 1 do
@@ -66,9 +70,10 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
             assert_select "span + span", count: 0
           end
         end
-        assert_select "time.text-center[data-controller='local-time'][datetime=?]", start.iso8601,
-                      text: /Dec 20, 2025 at 6:30 PM/
-        assert_select "span.text-center", text: "ESPN", count: 1
+        assert_select "div.flex.flex-wrap.items-center.justify-center > time[data-controller='local-time'][datetime=?]",
+                      start.iso8601, text: /Dec 20, 2025 at 6:30 PM/, count: 1
+        assert_select "div.flex.flex-wrap.items-center.justify-center > time + span[aria-hidden='true']", text: "·", count: 1
+        assert_select "div.flex.flex-wrap.items-center.justify-center > span:last-child", text: "ESPN", count: 1
       end
     end
     assert_select "main a[href=?]", game_path(other), count: 0
@@ -78,7 +83,7 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
   test "teams with only a dark logo keep that logo visible in both modes" do
     team = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Dark Only",
                         logos: [ "https://example.com/logos-dark/48/only.png" ])
-    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, away: team)
+    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, start: 1.day.from_now, away: team)
     sign_in_as users(:one)
 
     get games_path
@@ -91,8 +96,22 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "game cards skip malformed logos and show valid logos after them" do
+    team = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Away School",
+                        logos: [ nil, 42, "", "https://example.com/logos/48/away.png" ])
+    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
+                        start: 1.day.from_now, away: team)
+    sign_in_as users(:one)
+
+    get games_path
+
+    assert_response :success
+    assert_select "#game_#{game.id} img[src='https://example.com/logos/48/away.png'][class~='size-10']", count: 1
+    assert_select "#game_#{game.id} img", count: 1
+  end
+
   test "games without optional details still render a useful link" do
-    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, notes: "  ")
+    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, start: 1.day.from_now, notes: "  ")
     sign_in_as users(:one)
 
     get games_path
@@ -108,16 +127,44 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
           assert_select "span + span", count: 0
         end
         assert_select "[data-game-scoreline]", count: 0
-        assert_select "time", count: 0
-        assert_select "span.text-center", text: "TBD", count: 1
+        assert_select "div.flex.flex-wrap.items-center.justify-center" do
+          assert_select "span", text: "TBD", count: 1
+          assert_select "span", text: "·", count: 1
+        end
       end
       assert_select "img", count: 0
     end
   end
 
+  test "card schedule shows kickoff and TBD when TV is missing" do
+    start = Time.zone.local(2025, 12, 20, 18, 30)
+    without_tv = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, start: start)
+    sign_in_as users(:one)
+
+    get games_path
+
+    assert_select "#game_#{without_tv.id} div.flex.flex-wrap.items-center.justify-center" do
+      assert_select "time[datetime=?][data-controller='local-time'] + span[aria-hidden='true']", start.iso8601, text: "·", count: 1
+      assert_select "span:last-child", text: "TBD", count: 1
+    end
+  end
+
+  test "game cards omit ERADM while retaining other channels" do
+    mixed = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, start: 1.day.from_now, tv: "ESPN, ERADM")
+    piped = Game.create!(cfbd_id: mixed.cfbd_id + 1, season: Current.season, start: 1.day.from_now, tv: "ESPN | ERADM")
+    sole = Game.create!(cfbd_id: piped.cfbd_id + 1, season: Current.season, start: 1.day.from_now, tv: "eradm")
+    sign_in_as users(:one)
+
+    get games_path
+
+    assert_select "#game_#{mixed.id} div.flex.flex-wrap.items-center.justify-center > span:last-child", text: "ESPN", count: 1
+    assert_select "#game_#{piped.id} div.flex.flex-wrap.items-center.justify-center > span:last-child", text: "ESPN", count: 1
+    assert_select "#game_#{sole.id} div.flex.flex-wrap.items-center.justify-center > span:last-child", text: "TBD", count: 1
+  end
+
   test "one-sided scores show the known score and a dash for the missing side" do
     game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
-                        home_points: 29)
+                        start: 1.day.from_now, home_points: 29)
     sign_in_as users(:one)
 
     get games_path
@@ -133,10 +180,10 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
     home = Team.create!(cfbd_id: away.cfbd_id + 1, school: "Home School", conference: "Pacific")
     twin = Team.create!(cfbd_id: home.cfbd_id + 1, school: "Home School", conference: "Pacific")
     first = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
-                         notes: "Shared Bowl", away: away, home: home)
+                         start: 1.day.from_now, notes: "Shared Bowl", away: away, home: home)
     second = Game.create!(cfbd_id: first.cfbd_id + 1, season: Current.season,
-                          notes: "Shared Bowl", away: away, home: twin)
-    unnamed = Game.create!(cfbd_id: second.cfbd_id + 1, season: Current.season, notes: " ")
+                          start: 1.day.from_now, notes: "Shared Bowl", away: away, home: twin)
+    unnamed = Game.create!(cfbd_id: second.cfbd_id + 1, season: Current.season, start: 1.day.from_now, notes: " ")
     Game.create!(cfbd_id: unnamed.cfbd_id + 1, season: Current.season - 1,
                  notes: "Old Bowl", away: Team.create!(cfbd_id: twin.cfbd_id + 1, school: "Old Team", conference: "Old Conference"))
     sign_in_as users(:one)
@@ -190,7 +237,7 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
     unnamed = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "")
     named = Team.create!(cfbd_id: unnamed.cfbd_id + 1, school: "Team")
     game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
-                        away: unnamed, home: named)
+                        start: 1.day.from_now, away: unnamed, home: named)
     sign_in_as users(:one)
 
     get games_path
@@ -203,7 +250,7 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
 
   test "blank conferences do not become filter options" do
     team = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Independent", conference: "  ")
-    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, home: team)
+    game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season, start: 1.day.from_now, home: team)
     sign_in_as users(:one)
 
     get games_path
@@ -216,7 +263,7 @@ class GamesIndexTest < ActionDispatch::IntegrationTest
     old_team = Team.create!(cfbd_id: Team.maximum(:cfbd_id).to_i + 1, school: "Old Team")
     new_team = Team.create!(cfbd_id: old_team.cfbd_id + 1, school: "New Team", conference: "New Conference")
     game = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
-                        notes: "Old Bowl", home: old_team)
+                        start: 1.day.from_now, notes: "Old Bowl", home: old_team)
     game.update!(notes: "New Bowl", home: new_team)
 
     card = Nokogiri::HTML.fragment(ApplicationController.render(partial: "games/game_card", locals: { game: game }))

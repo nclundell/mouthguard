@@ -2,12 +2,8 @@
   <div data-matchup-header class="border-b border-pine-600/20 bg-pine-100/60 px-5 py-4 text-center dark:border-pine-600 dark:bg-pine-800 sm:px-8 sm:py-8">
     <h1 id="matchup-title" class="text-2xl font-bold tracking-tight text-pine-950 dark:text-neutral-100 sm:text-3xl"><%= game.notes.presence || "Game" %></h1>
     <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
-      <% if game.start %>
-        <time data-kickoff datetime="<%= game.start.iso8601 %>" data-controller="local-time"><%= game.start.strftime("%b %-d, %Y at %-I:%M %p") %></time>
-      <% else %>
-        <span data-kickoff>Kickoff TBD</span>
-      <% end %>
-      | <span data-broadcast><%= game.tv.presence || "TBD" %></span>
+      <time data-kickoff datetime="<%= game_card_kickoff(game) %>" data-controller="local-time"><%= game_card_kickoff_label(game) %></time>
+      <span aria-hidden="true">·</span> <span data-broadcast><%= game_card_tv(game) %></span>
     </p>
   </div>
 
@@ -26,12 +22,11 @@
             </div>
           <% end %>
           <div data-team="<%= side %>" class="flex min-w-0 flex-col items-center gap-2 text-center sm:gap-3">
-            <% logos = team&.logos&.select { |url| url.is_a?(String) && url.present? } || [] %>
-            <% if logos.any? %>
-              <% logo = logos.find { |url| url.include?("/logos/") } || logos.first %>
-              <% dark_logo = logos.find { |url| url == logo.sub("/logos/", "/logos-dark/") } if logo.include?("/logos/") %>
-              <%= image_tag logo, alt: "", class: "size-12 object-contain sm:size-24 #{'block dark:hidden' if dark_logo}" %>
-              <%= image_tag dark_logo, alt: "", class: "hidden size-12 object-contain dark:block sm:size-24" if dark_logo %>
+            <% logo_variants = game_card_logo_variants(team, size_classes: "size-12 sm:size-24") %>
+            <% if logo_variants.any? %>
+              <% logo_variants.each do |logo, classes| %>
+                <%= image_tag logo, alt: "", class: classes %>
+              <% end %>
             <% else %>
               <div class="flex size-12 items-center justify-center rounded-full bg-pine-100 text-xl font-bold text-pine-700 dark:bg-pine-950 dark:text-pine-400 sm:size-24 sm:text-3xl" aria-hidden="true"><%= team&.school.presence&.first || "?" %></div>
             <% end %>
@@ -42,7 +37,6 @@
           </div>
         <% end %>
       </div>
-
     </div>
   </div>
 </section>

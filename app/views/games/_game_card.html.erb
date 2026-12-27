@@ -1,40 +1,26 @@
-<% scoreboard_status = if game.completed? || game.status == "completed"
-                         "final"
-                       elsif game.status == "in_progress"
-                         "live"
-                       else
-                         "upcoming"
-                       end %>
-<%= link_to game_path(game), id: dom_id(game), data: { games_filter_target: "gameCard", scoreboard_status: scoreboard_status, scoreboard_kickoff: game.start&.iso8601, bowl_title: game.notes.presence || "Game", home_team_id: game.home_id, away_team_id: game.away_id, home_team_school: game.home&.school.presence || "Team", away_team_school: game.away&.school.presence || "Team", home_team_conference: game.home&.conference.presence || "", away_team_conference: game.away&.conference.presence || "" }, class: "flex h-full min-w-0 flex-col rounded-xl border border-pine-600/30 bg-white p-5 text-neutral-900 shadow-sm transition hover:border-pine-600 hover:bg-pine-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 dark:border-pine-500/40 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-pine-400 dark:hover:bg-neutral-700 dark:focus-visible:outline-pine-400" do %>
-  <h2 class="text-center text-lg font-semibold text-pine-950 dark:text-pine-400"><%= game.notes.presence || "Game" %></h2>
-  <% if scoreboard_status == "final" %>
-    <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-neutral-600 dark:text-neutral-300">Final</span>
-  <% elsif scoreboard_status == "live" %>
-    <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest text-pine-700 dark:text-pine-400"><%= ([ "Live" ] + game_period_status_parts(game.period, clock: game.clock)).join(" · ") %></span>
-  <% end %>
+<%= link_to game_path(game), id: dom_id(game), data: game_card_data(game), class: "flex h-full min-w-0 flex-col rounded-xl border border-pine-600/30 bg-white p-5 text-neutral-900 shadow-sm transition hover:border-pine-600 hover:bg-pine-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 dark:border-pine-500/40 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:border-pine-400 dark:hover:bg-neutral-700 dark:focus-visible:outline-pine-400" do %>
+  <h2 class="text-center text-lg font-semibold text-pine-950 dark:text-pine-400"><%= game_card_title(game) %></h2>
+  <span data-game-status class="mt-2 text-center text-xs font-bold uppercase tracking-widest <%= game_card_status_text_class(game) %>"><%= game_card_status_label(game) %></span>
 
   <div class="mt-auto pt-4">
-    <% scored = !game.away_points.nil? || !game.home_points.nil? %>
-    <div class="grid <%= scored ? 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2' : 'grid-cols-2 gap-4' %>">
-      <% [game.away, game.home].each_with_index do |team, index| %>
+    <div class="grid <%= game_card_grid_class(game) %>">
+      <% game_card_teams(game).each do |team, show_score| %>
         <div class="flex min-w-0 flex-col items-center gap-2 text-center">
-          <% if team&.logos&.first.present? %>
-            <% logo = team.logos.find { |url| url.include?("/logos/") } || team.logos.first %>
-            <% dark_logo = team.logos.find { |url| url == logo.sub("/logos/", "/logos-dark/") } if logo.include?("/logos/") %>
-            <%= image_tag logo, alt: "", class: "size-10 object-contain #{'block dark:hidden' if dark_logo}" %>
-            <%= image_tag dark_logo, alt: "", class: "hidden size-10 object-contain dark:block" if dark_logo %>
+          <% game_card_logo_variants(team).each do |logo, classes| %>
+            <%= image_tag logo, alt: "", class: classes %>
           <% end %>
-          <span class="min-w-0 break-words font-medium"><%= team&.school.presence || "TBD" %></span>
+          <span class="min-w-0 break-words font-medium"><%= game_card_team_name(team) %></span>
         </div>
-        <% if scored && index.zero? %>
-          <span data-game-scoreline class="self-center whitespace-nowrap text-center text-lg font-semibold"><%= [game.away_points, game.home_points].map { |points| points.nil? ? "–" : points }.join(" – ") %></span>
+        <% if show_score && game_card_scored?(game) %>
+          <span data-game-scoreline class="self-center whitespace-nowrap text-center text-lg font-semibold"><%= game_card_scoreline(game) %></span>
         <% end %>
       <% end %>
     </div>
 
-    <% if game.start %>
-      <time datetime="<%= game.start.iso8601 %>" data-controller="local-time" class="mt-4 block text-center text-sm text-neutral-600 dark:text-neutral-300"><%= game.start.strftime("%b %-d, %Y at %-I:%M %p") %></time>
-    <% end %>
-    <span class="mt-2 block text-center text-sm text-neutral-600 dark:text-neutral-300"><%= game.tv.presence || "TBD" %></span>
+    <div class="mt-4 flex flex-wrap items-center justify-center gap-x-2 text-center text-sm text-neutral-600 dark:text-neutral-300">
+      <time datetime="<%= game_card_kickoff(game) %>" data-controller="local-time"><%= game_card_kickoff_label(game) %></time>
+      <span aria-hidden="true">·</span>
+      <span><%= game_card_tv(game) %></span>
+    </div>
   </div>
 <% end %>

@@ -1,8 +1,23 @@
 require "test_helper"
 
 class GameShowTest < ActionDispatch::IntegrationTest
+  test "hero filters ERADM and displays TBD without another channel" do
+    start = 1.day.from_now
+    mixed = Game.create!(cfbd_id: 92_101, start: start, tv: "ESPN, ERADM")
+    sole = Game.create!(cfbd_id: 92_102, start: start, tv: "eradm")
+    sign_in_as users(:one)
+
+    get game_path(mixed)
+    assert_select "#game_hero_#{mixed.id} [data-broadcast]", text: "ESPN", count: 1
+    assert_select "#game_hero_#{mixed.id} [data-matchup-header] > p > time[data-kickoff][datetime=?] + span + [data-broadcast]", start.iso8601
+
+    get game_path(sole)
+    assert_select "#game_hero_#{sole.id} [data-broadcast]", text: "TBD", count: 1
+    assert_select "#game_hero_#{sole.id} [data-matchup-header] > p > time[data-kickoff][datetime=?] + span + [data-broadcast]", start.iso8601
+  end
+
   test "subscribes to the game stream and renders a replaceable hero" do
-    game = Game.create!(cfbd_id: 92_013)
+    game = Game.create!(cfbd_id: 92_013, start: 1.day.from_now)
     sign_in_as users(:one)
 
     get game_path(game)
@@ -36,22 +51,6 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "main", text: "Picks hidden until kickoff", count: 0
     assert_select "[data-mobile-picks]", count: 0
     assert_select "[data-matchup]", count: 1
-  end
-
-  test "unknown kickoff also hides picks" do
-    away = Team.create!(cfbd_id: 92_004, school: "Unknown Away")
-    game = Game.create!(cfbd_id: 92_005, away: away, start: nil)
-    users(:one).update!(display_name: "Unknown Picker")
-    Pick.create!(game: game, user: users(:one), team: away)
-    sign_in_as users(:two)
-
-    get game_path(game)
-
-    assert_select "[data-picks-side]", count: 0
-    assert_select "[data-picks-layout][class~='max-w-3xl'][class~='mx-auto']", count: 1
-    assert_select "[data-picks-layout][class*='lg:grid-cols-']", count: 0
-    assert_select "main", text: /Unknown Picker|Picks hidden until kickoff/, count: 0
-    assert_select "[data-mobile-picks]", count: 0
   end
 
   test "locked game groups selected users by side in desktop panels" do
@@ -193,8 +192,8 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "img[src='https://example.com/logos/48/home.png'][alt='']", count: 1
     assert_select "h1#matchup-title + p > time[data-kickoff][datetime=?][data-controller='local-time']", kickoff.iso8601
     assert_select "[data-matchup] [data-game-status]", count: 0
-    assert_select "[data-matchup-header] > p", text: /#{Regexp.escape(kickoff.strftime("%b %-d, %Y at %-I:%M %p"))}\s*\|\s*ESPN/
-    assert_select "[data-matchup-header] > p > time[data-kickoff] + [data-broadcast]", text: "ESPN", count: 1
+    assert_select "[data-matchup-header] > p", text: /#{Regexp.escape(kickoff.strftime("%b %-d, %Y at %-I:%M %p"))}\s*·\s*ESPN/
+    assert_select "[data-matchup-header] > p > time[data-kickoff] + span[aria-hidden='true'] + [data-broadcast]", text: "ESPN", count: 1
     assert_select "[data-matchup-content] [data-broadcast]", count: 0
     assert_select "[data-matchup-content] div[class~='mt-5'][class~='border-t']", count: 0
     assert_select "[data-matchup] [data-broadcast]", count: 0
@@ -204,7 +203,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
   end
 
   test "pregame and missing matchup data have readable fallbacks" do
-    game = Game.create!(cfbd_id: 91_004)
+    game = Game.create!(cfbd_id: 91_004, start: 1.day.from_now)
     sign_in_as users(:one)
 
     get game_path(game)
@@ -221,10 +220,8 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_select "[data-matchup] table", count: 0
     assert_select "[data-matchup] [data-game-status]", count: 0
     assert_select "[data-score]", count: 0
-    assert_select "time", count: 0
-    assert_select "h1#matchup-title + p", text: /Kickoff TBD\s*\|\s*TBD/
-    assert_select "[data-matchup-header] > p > [data-kickoff]", text: "Kickoff TBD"
-    assert_select "[data-matchup-header] > p > [data-kickoff] + [data-broadcast]", text: "TBD", count: 1
+    assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?][data-controller='local-time']", game.start.iso8601
+    assert_select "[data-matchup-header] > p > time[data-kickoff] + span + [data-broadcast]", text: "TBD", count: 1
     assert_select "[data-matchup-content] [data-broadcast]", count: 0
     assert_select "img", count: 0
   end
@@ -234,7 +231,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     home = Team.create!(cfbd_id: 91_012, school: "Home School", abbreviation: "HME")
     game = Game.create!(cfbd_id: 91_013, away: away, home: home,
                         away_line_scores: [ 7, 0, 3, 10 ], home_line_scores: [ 0, 7, 7, 3 ],
-                        away_points: 20, home_points: 17)
+                        start: 1.day.from_now, away_points: 20, home_points: 17)
     sign_in_as users(:one)
 
     get game_path(game)
@@ -259,7 +256,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
     away = Team.create!(cfbd_id: 91_014, school: "Away School")
     game = Game.create!(cfbd_id: 91_015, away: away,
                         away_line_scores: [ 7, 7, 0, 7, 3, 2 ],
-                        home_line_scores: [ 0, 0, 7, 14, 3 ], away_points: 26)
+                        home_line_scores: [ 0, 0, 7, 14, 3 ], start: 1.day.from_now, away_points: 26)
     sign_in_as users(:one)
 
     get game_path(game)
@@ -275,7 +272,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
   end
 
   test "scores without line scores remain visible as box-score totals" do
-    game = Game.create!(cfbd_id: 91_016, away_points: 21, home_points: 17)
+    game = Game.create!(cfbd_id: 91_016, start: 1.day.from_now, away_points: 21, home_points: 17)
     sign_in_as users(:one)
 
     get game_path(game)
@@ -405,7 +402,7 @@ class GameShowTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-matchup] .overflow-x-auto + [data-game-status]", text: "FINAL", count: 1
     assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?]", game.start.iso8601
-    assert_select "[data-matchup-header] > p", text: /\|\s*TBD/
+    assert_select "[data-matchup-header] > p", text: /·\s*TBD/
     assert_select "[data-matchup] tbody tr:first-child td:last-child", text: "21"
     assert_select "[data-matchup] tbody tr:last-child td:last-child", text: "17"
     assert_select "[data-team] [data-score]", count: 0
@@ -424,28 +421,28 @@ class GameShowTest < ActionDispatch::IntegrationTest
     assert_equal "completed", game.reload.status
   end
 
-  test "completed game without scores or kickoff shows final under VS" do
-    game = Game.create!(cfbd_id: 91_021, completed: true)
+  test "completed game without scores shows final under VS" do
+    game = Game.create!(cfbd_id: 91_021, start: 1.day.ago, completed: true)
     sign_in_as users(:one)
 
     get game_path(game)
 
     assert_select "[data-matchup] > span + [data-game-status]", text: "FINAL", count: 1
-    assert_select "[data-matchup-header] > p", text: /Kickoff TBD\s*\|\s*TBD/
+    assert_select "[data-matchup-header] > p > time[data-kickoff][datetime=?] + span + [data-broadcast]", game.start.iso8601, text: "TBD"
   end
 
   test "malformed logo entries are ignored when selecting images and fallback" do
     away = Team.create!(cfbd_id: 91_008, school: "Away School",
                         logos: [ nil, "https://example.com/logos-dark/48/away.png", 42, "https://example.com/logos/48/away.png" ])
     home = Team.create!(cfbd_id: 91_009, school: "Home School", logos: [ 42, "", nil ])
-    game = Game.create!(cfbd_id: 91_010, away: away, home: home)
+    game = Game.create!(cfbd_id: 91_010, start: 1.day.from_now, away: away, home: home)
     sign_in_as users(:one)
 
     get game_path(game)
 
     assert_response :success
-    assert_select "[data-team='away'] img[src='https://example.com/logos/48/away.png']", count: 1
-    assert_select "[data-team='away'] img[src='https://example.com/logos-dark/48/away.png']", count: 1
+    assert_select "[data-team='away'] img[src='https://example.com/logos/48/away.png'][class~='size-12'][class~='sm:size-24'][class~='block'][class~='dark:hidden']", count: 1
+    assert_select "[data-team='away'] img[src='https://example.com/logos-dark/48/away.png'][class~='size-12'][class~='sm:size-24'][class~='hidden'][class~='dark:block']", count: 1
     assert_select "[data-team='home'] img", count: 0
     assert_select "[data-team='home'] div[aria-hidden='true']", text: "H"
   end

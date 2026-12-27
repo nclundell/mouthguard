@@ -65,8 +65,8 @@
             <% else %>
               <span class="block text-xs font-normal text-neutral-500 dark:text-neutral-400">Kickoff TBD</span>
             <% end %>
-            <% if game.tv.present? %>
-              <span class="block text-xs font-normal text-neutral-500 dark:text-neutral-400"><%= game.tv %></span>
+            <% if (tv_label = game_tv_label(game)) %>
+              <span class="block text-xs font-normal text-neutral-500 dark:text-neutral-400"><%= tv_label %></span>
             <% end %>
           </th>
           <% if @locked_game_ids.include?(game.id) %>
