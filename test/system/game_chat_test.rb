@@ -2,7 +2,7 @@ require "application_system_test_case"
 
 class GameChatTest < ApplicationSystemTestCase
   test "game chat scrolls internally while the composer remains reachable on a narrow screen" do
-    game = Game.create!(cfbd_id: 93_001)
+    game = Game.create!(cfbd_id: 93_001, start: 1.day.from_now)
     10.times do |index|
       game.comments.create!(user: users(:one), body: "Chat message #{index} " * 8)
     end
