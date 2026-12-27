@@ -25,7 +25,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     assert_equal [ alice.id, bob.id, charlie.id ], ranked_users.map { |ranked_user| ranked_user[:user_id] }
     assert_equal [ 1, 1, 3 ], ranked_users.map { |ranked_user| ranked_user[:rank] }
     assert_equal [ 1, 1, 0 ], ranked_users.map { |ranked_user| ranked_user[:score] }
-    assert_equal [ "Winner", "Winner", "Eliminated" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "winner", "winner", "eliminated" ], ranked_users.map { |ranked_user| ranked_user[:status] }
   end
 
   test "zero-score users remain tied contenders" do
@@ -37,7 +37,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     assert_equal [ first.id, second.id ].sort, ranked_users.map { |ranked_user| ranked_user[:user_id] }.sort
     assert_equal [ 0, 0 ], ranked_users.map { |ranked_user| ranked_user[:score] }
     assert_equal [ 1, 1 ], ranked_users.map { |ranked_user| ranked_user[:rank] }
-    assert_equal [ "Can win", "Can win" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "can_win" ] * 2, ranked_users.map { |ranked_user| ranked_user[:status] }
   end
 
   test "explicit season scopes scores and open pick viability" do
@@ -61,7 +61,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     assert_equal [ leader.id, challenger.id ], ranked_users.map { |ranked_user| ranked_user[:user_id] }
     assert_equal [ 1, 0 ], ranked_users.map { |ranked_user| ranked_user[:score] }
     assert_equal [ 1, 2 ], ranked_users.map { |ranked_user| ranked_user[:rank] }
-    assert_equal [ "Can win", "Can win" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "can_win" ] * 2, ranked_users.map { |ranked_user| ranked_user[:status] }
   end
 
   test "a sole positive-score contender is the winner" do
@@ -71,7 +71,39 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     ranked_users = UserRankingService.call
 
     assert_equal [ leader.id, challenger.id ], ranked_users.map { |ranked_user| ranked_user[:user_id] }
-    assert_equal [ "Winner", "Eliminated" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "winner", "eliminated" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+  end
+
+  test "a differing selected pick can tie the leader" do
+    leader, challenger = users(:one), users(:two)
+    pick(leader, game(start: 1.day.ago), correct: true)
+    home = Team.create!(cfbd_id: 92_001)
+    away = Team.create!(cfbd_id: 92_002)
+    match = game
+    match.update_columns(home_id: home.id, away_id: away.id)
+    pick(leader, match, team_id: home.id)
+    pick(challenger, match, team_id: away.id)
+
+    assert_equal [ "can_win" ] * 2, UserRankingService.call.map { |row| row[:status] }
+  end
+
+  test "unselected open games leave a chance without making current picks viable" do
+    leader, challenger = users(:one), users(:two)
+    pick(leader, game(start: 1.day.ago), correct: true)
+    game
+
+    assert_equal [ "can_win", "requires_changes" ], UserRankingService.call.map { |row| row[:status] }
+  end
+
+  test "only open games in the requested season count toward a possible tie" do
+    leader, challenger = users(:one), users(:two)
+    2.times { pick(leader, game(start: 1.day.ago), correct: true) }
+    game
+    game(season: Current.season - 1)
+    completed = game
+    completed.update_columns(completed: true)
+
+    assert_equal [ "winner", "eliminated" ], UserRankingService.call.map { |row| row[:status] }
   end
 
   test "a sole zero-score contender is the winner" do
@@ -82,7 +114,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
 
     assert_equal [ only_user.id ], ranked_users.map { |ranked_user| ranked_user[:user_id] }
     assert_equal [ 0 ], ranked_users.map { |ranked_user| ranked_user[:score] }
-    assert_equal [ "Winner" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "winner" ], ranked_users.map { |ranked_user| ranked_user[:status] }
   end
 
   test "no users means no winners" do
@@ -107,7 +139,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     ranked_users = UserRankingService.call
 
     assert_equal [ 1, 1, 3 ], ranked_users.map { |ranked_user| ranked_user[:rank] }
-    assert_equal [ "Can win", "Can win", "Can win" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "can_win" ] * 3, ranked_users.map { |ranked_user| ranked_user[:status] }
   end
 
   test "tied positive-score leaders with different open picks can still break the tie" do
@@ -127,10 +159,10 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     assert_equal [ first.id, second.id ].sort, ranked_users.map { |ranked_user| ranked_user[:user_id] }.sort
     assert_equal [ 1, 1 ], ranked_users.map { |ranked_user| ranked_user[:score] }
     assert_equal [ 1, 1 ], ranked_users.map { |ranked_user| ranked_user[:rank] }
-    assert_equal [ "Can win", "Can win" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "can_win" ] * 2, ranked_users.map { |ranked_user| ranked_user[:status] }
   end
 
-  test "tied leaders with different open picks remain contenders when a lower-ranked user is eliminated" do
+  test "tied leaders with different open picks remain contenders when a lower-ranked user needs picks" do
     first, second = users(:one), users(:two)
     third = User.create!(email_address: "third@example.com", password: "password",
                          first_name: "Third", last_name: "Player")
@@ -146,9 +178,9 @@ class UserRankingServiceTest < ActiveSupport::TestCase
 
     rankings = UserRankingService.call.index_by { |ranked_user| ranked_user[:user_id] }
 
-    assert_equal [ 1, 1, "Can win" ], rankings.fetch(first.id).values_at(:score, :rank, :status)
-    assert_equal [ 1, 1, "Can win" ], rankings.fetch(second.id).values_at(:score, :rank, :status)
-    assert_equal [ 0, 3, "Eliminated" ], rankings.fetch(third.id).values_at(:score, :rank, :status)
+    assert_equal [ 1, 1, "can_win" ], rankings.fetch(first.id).values_at(:score, :rank, :status)
+    assert_equal [ 1, 1, "can_win" ], rankings.fetch(second.id).values_at(:score, :rank, :status)
+    assert_equal [ 0, 3, "requires_changes" ], rankings.fetch(third.id).values_at(:score, :rank, :status)
   end
 
   test "tied positive-score leaders with identical picks across open games are winners" do
@@ -167,7 +199,21 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     ranked_users = UserRankingService.call
 
     assert_equal [ 1, 1 ], ranked_users.map { |row| row[:rank] }
-    assert_equal [ "Winner", "Winner" ], ranked_users.map { |row| row[:status] }
+    assert_equal [ "winner", "winner" ], ranked_users.map { |row| row[:status] }
+  end
+
+  test "a user who needs picks prevents tied leaders from being declared winners" do
+    first, second = users(:one), users(:two)
+    third = User.create!(email_address: "pending@example.com", password: "password",
+                         first_name: "Pending", last_name: "Player")
+    pick(first, game(start: 1.day.ago), correct: true)
+    pick(second, game(start: 1.day.ago), correct: true)
+    game
+
+    rankings = UserRankingService.call.index_by { |row| row[:user_id] }
+    assert_equal "can_win", rankings.fetch(first.id)[:status]
+    assert_equal "can_win", rankings.fetch(second.id)[:status]
+    assert_equal "requires_changes", rankings.fetch(third.id)[:status]
   end
 
   test "a missing pick differs from a selected pick for tied contenders" do
@@ -179,7 +225,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     open_game.update_columns(home_id: team.id)
     pick(second, open_game, team_id: team.id)
 
-    assert_equal [ "Can win", "Can win" ], UserRankingService.call.map { |row| row[:status] }
+    assert_equal [ "can_win" ] * 2, UserRankingService.call.map { |row| row[:status] }
   end
 
   test "an eliminated user's different open pick does not prevent tied winners" do
@@ -188,15 +234,17 @@ class UserRankingServiceTest < ActiveSupport::TestCase
                          first_name: "Third", last_name: "Player")
     pick(first, game(start: 1.day.ago), correct: true)
     pick(second, game(start: 1.day.ago), correct: true)
+    pick(first, game(start: 1.day.ago), correct: true)
+    pick(second, game(start: 1.day.ago), correct: true)
     team = Team.create!(cfbd_id: 91_009)
     open_game = game
     open_game.update_columns(home_id: team.id)
     pick(third, open_game, team_id: team.id)
 
-    assert_equal [ "Winner", "Winner", "Eliminated" ], UserRankingService.call.map { |row| row[:status] }
+    assert_equal [ "winner", "winner", "eliminated" ], UserRankingService.call.map { |row| row[:status] }
   end
 
-  test "only selected differing picks in open current games give a chance to pass the leader" do
+  test "only selected differing picks in open current games make current picks viable" do
     leader, challenger = users(:one), users(:two)
     leader.update!(display_name: "Leader")
     challenger.update!(display_name: "Challenger")
@@ -217,17 +265,17 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     unselected.update_columns(home_id: home.id, away_id: away.id)
     pick(challenger, unselected)
 
-    assert_equal "Eliminated", UserRankingService.call.last[:status] # equal points cannot win
+    assert_equal "can_win", UserRankingService.call.last[:status] # a tie is possible
 
     second = game
     second.update_columns(home_id: home.id, away_id: away.id)
     pick(leader, second, team_id: home.id)
     pick(challenger, second, team_id: away.id)
     ranked_users = UserRankingService.call
-    assert_equal [ "Can win", "Can win" ], ranked_users.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "can_win" ] * 2, ranked_users.map { |ranked_user| ranked_user[:status] }
 
     pick(leader, future, team_id: home.id)
-    assert_equal [ "Winner", "Eliminated" ], UserRankingService.call.map { |ranked_user| ranked_user[:status] }
+    assert_equal [ "can_win" ] * 2, UserRankingService.call.map { |ranked_user| ranked_user[:status] }
   end
 
   test "completed games without a kickoff or with a future kickoff do not offer points" do
@@ -236,6 +284,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     challenger.update!(display_name: "Challenger")
     scored = game(start: 1.day.ago)
     pick(leader, scored, correct: true)
+    pick(leader, game(start: 1.day.ago), correct: true)
     home = Team.create!(cfbd_id: 91_003)
 
     [ game(start: nil), game(start: 1.day.from_now) ].each_with_index do |match, index|
@@ -247,7 +296,7 @@ class UserRankingServiceTest < ActiveSupport::TestCase
     open_game.update_columns(home_id: home.id)
     pick(challenger, open_game, team_id: home.id)
 
-    assert_equal "Eliminated", UserRankingService.call.last[:status]
+    assert_equal "eliminated", UserRankingService.call.last[:status]
   end
 
   test "users without display names have a nonblank name and sort deterministically" do

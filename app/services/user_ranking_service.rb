@@ -1,86 +1,103 @@
 class UserRankingService
-  class << self
-    def call(season: Current.season)
-      users = User.select(:id, :display_name, :first_name, :last_name)
-      open_game_ids = open_game_ids_for(season: season)
-      picks = picks_for(open_game_ids)
-      points = points_for(season: season)
+  def self.call(season: Current.season)
+    new(season: season).call
+  end
 
-      ranked_users_with_statuses(users, points, open_game_ids, picks)
-    end
+  def initialize(season:)
+    @season = season
+    @users = User.select(:id, :display_name, :first_name, :last_name)
+  end
 
-    private
+  def call
+    set_statuses!
+    set_winners!
 
-    def open_game_ids_for(season:)
-      Game.where(season: season).open
-          .where(completed: [ false, nil ])
-          .where("status IS NULL OR status != ?", "completed").pluck(:id)
-    end
+    ranked_users
+  end
 
-    def picks_for(open_game_ids)
-      Pick.where(game_id: open_game_ids).pluck(:user_id, :game_id, :team_id)
-          .to_h { |user_id, game_id, team_id| [ [ user_id, game_id ], team_id ] }
-    end
+  private
 
-    def points_for(season:)
-      Pick.correct.joins(:game).where(games: { season: season }).group(:user_id).count
-    end
-
-    def ranked_users(users, points)
-      previous_points = nil
-      rank = 0
-
-      scored_users = users.map { |user| [ user, points.fetch(user.id, 0) ] }
-      sorted_users = scored_users.sort_by { |user, score| [ -score, user.name.downcase, user.id ] }
-
-      sorted_users.each_with_index.map do |(user, score), index|
-        rank = index + 1 unless score == previous_points
-        previous_points = score
-        { user_id: user.id, score: score, rank: rank }
+  def set_statuses!
+    @ranked_users = ranked_users.map do |user|
+      difference = picks_difference(user)
+      status = if user[:rank] == 1 || user[:score] + difference >= leader_points
+        "can_win"
+      elsif user[:score] + open_game_ids.size >= leader_points
+        "requires_changes"
+      else
+        "eliminated"
       end
+      user.merge(status: status)
     end
+  end
 
-    def ranked_users_with_statuses(users, points, open_game_ids, picks)
-      viable_count = 0
-      all_viable_ranked_first = true
-      tied_leader_picks_match = true
-      first_leader_picks = nil
-      ranked_users = ranked_users(users, points)
-      leader = ranked_users.first
-      leader_id = leader&.fetch(:user_id)
-      leader_points = leader&.fetch(:score, 0) || 0
+  def set_winners!
+    return ranked_users if contenders.empty?
+    return ranked_users if ranked_users.any? { |user| user[:status] == "requires_changes" }
 
-      results = ranked_users.map do |ranked_user|
-        user_picks = []
-        differences = open_game_ids.count do |game_id|
-          user_pick = picks[[ ranked_user[:user_id], game_id ]]
-          leader_pick = picks[[ leader_id, game_id ]]
+    contenders.each do |user|
+      user[:status] = "winner"
+    end if contenders.one? || tied_leaders_with_matching_picks?
+  end
 
-          user_picks << user_pick
-          user_pick.presence && user_pick != leader_pick
-        end
+  def contenders
+    @contenders ||= ranked_users.select { |user| user[:status] == "can_win" }
+  end
 
-        if ranked_user[:rank] == 1 || ranked_user[:score] + differences > leader_points
-          status = "Can win"
-          viable_count += 1
-          all_viable_ranked_first &&= ranked_user[:rank] == 1
-          if ranked_user[:rank] == 1
-            first_leader_picks ||= user_picks
-            tied_leader_picks_match &&= user_picks == first_leader_picks
-          end
-        else
-          status = "Eliminated"
-        end
-        ranked_user.merge(status: status)
-      end
+  def leader
+    @leader ||= ranked_users.first
+  end
 
-      winners_determined = leader_points.positive? && all_viable_ranked_first && tied_leader_picks_match
+  def leader_points
+    @leader_points ||= leader&.fetch(:score, 0) || 0
+  end
 
-      results.each do |result|
-        result[:status] = "Winner" if result[:status] == "Can win"
-      end if viable_count == 1 || winners_determined
+  def open_game_ids
+    @open_game_ids ||= Game.where(season: @season).open
+        .where(completed: [ false, nil ])
+        .where("status IS NULL OR status != ?", "completed").pluck(:id)
+  end
 
-      results
+  def open_game_picks(user)
+    open_game_ids.map { |game_id| picks_for[[ user[:user_id], game_id ]] }
+  end
+
+  def picks_for
+    @picks_for ||= Pick.where(game_id: open_game_ids).pluck(:user_id, :game_id, :team_id)
+        .to_h { |user_id, game_id, team_id| [ [ user_id, game_id ], team_id ] }
+  end
+
+  def points_for
+    @points_for ||= Pick.correct.joins(:game).where(games: { season: @season }).group(:user_id).count
+  end
+
+  def picks_difference(user)
+    open_game_ids.count do |game_id|
+      user_pick = picks_for[[ user[:user_id], game_id ]]
+      leader_pick = picks_for[[ leader[:user_id], game_id ]]
+      user_pick.present? && user_pick != leader_pick
     end
+  end
+
+  def ranked_users
+    return @ranked_users if @ranked_users
+
+    previous_points = nil
+    rank = 0
+
+    scored_users = @users.map { |user| [ user, points_for.fetch(user.id, 0) ] }
+    sorted_users = scored_users.sort_by { |user, score| [ -score, user.name.downcase, user.id ] }
+
+    @ranked_users = sorted_users.each_with_index.map do |(user, score), index|
+      rank = index + 1 unless score == previous_points
+      previous_points = score
+      { user_id: user.id, score: score, rank: rank }
+    end
+  end
+
+  def tied_leaders_with_matching_picks?
+    return false unless leader_points.positive? && contenders.all? { |user| user[:rank] == 1 }
+
+    contenders.map { |user| open_game_picks(user) }.uniq.one?
   end
 end

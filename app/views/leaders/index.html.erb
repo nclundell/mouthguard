@@ -4,14 +4,19 @@
   <% if @leaders.empty? %>
     <p class="mt-8 text-center text-neutral-600 dark:text-neutral-300">No leaders yet.</p>
   <% else %>
-    <section class="mt-8 space-y-4" aria-label="Leaderboard">
+    <ul class="mt-4 flex flex-wrap gap-x-4 gap-y-2 rounded-lg border border-neutral-200 bg-white/80 px-3 py-2 text-sm text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800/80 dark:text-neutral-200" aria-label="Status colors">
+      <li class="flex items-center gap-2"><span class="size-3 rounded-sm border border-neutral-500 bg-green-300 dark:border-neutral-400 dark:bg-green-900" aria-hidden="true"></span>Can win</li>
+      <li class="flex items-center gap-2"><span class="size-3 rounded-sm border border-neutral-500 bg-yellow-300 dark:border-neutral-400 dark:bg-yellow-900" aria-hidden="true"></span>Requires changes</li>
+      <li class="flex items-center gap-2"><span class="size-3 rounded-sm border border-neutral-500 bg-red-300 dark:border-neutral-400 dark:bg-red-900" aria-hidden="true"></span>Eliminated</li>
+    </ul>
+    <section class="mt-4 space-y-2" aria-label="Leaderboard">
       <% @leaders.each do |leader| %>
         <% user = leader[:user] %>
         <% name = user.name.presence || "Player" %>
-        <article class="flex min-w-0 items-center gap-3 rounded-lg border border-neutral-200 bg-white/80 p-3 shadow-sm sm:gap-4 sm:p-4 dark:border-neutral-700 dark:bg-neutral-800/80">
+        <article class="flex min-w-0 items-center gap-2 rounded-lg border border-neutral-200 bg-white/80 p-2 shadow-sm sm:gap-3 sm:p-3 dark:border-neutral-700 dark:bg-neutral-800/80">
           <span class="shrink-0 font-semibold text-neutral-600 dark:text-neutral-300" aria-label="Rank <%= leader[:rank] %>">#<%= leader[:rank] %></span>
           <div class="relative size-10 shrink-0">
-            <% if leader[:status] == "Winner" %>
+            <% if leader[:status] == "winner" %>
               <%= icon "crown", variant: "filled", class: "absolute -top-2 -left-2 z-10 size-5 -rotate-45 text-amber-500", data: { icon: "crown" }, "aria-hidden": true %>
             <% end %>
             <% if user.avatar.attached? %>
@@ -21,8 +26,13 @@
             <% end %>
           </div>
           <h2 class="min-w-0 flex-1 break-words font-semibold"><%= name %></h2>
-          <div class="flex h-16 w-24 shrink-0 flex-col items-center justify-center rounded-md px-3 py-2 text-center font-semibold <%= leader[:status] == "Eliminated" ? 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100' : 'bg-green-100 text-green-900 dark:bg-green-900 dark:text-green-100' %>">
-            <span class="block text-xs"><%= leader[:status] %></span>
+          <% status_color = case leader[:status]
+            when "eliminated" then "bg-red-300 text-red-900 dark:bg-red-900 dark:text-red-100"
+            when "requires_changes" then "bg-yellow-300 text-yellow-900 dark:bg-yellow-900 dark:text-yellow-100"
+            else "bg-green-300 text-green-900 dark:bg-green-900 dark:text-green-100"
+          end %>
+          <div class="flex h-10 w-14 shrink-0 flex-col items-center justify-center rounded-md px-2 py-1 text-center font-semibold <%= status_color %>">
+            <span class="sr-only"><%= { "can_win" => "Can win", "winner" => "Winner", "requires_changes" => "Requires changes", "eliminated" => "Eliminated" }.fetch(leader[:status], "Unknown") %></span>
             <span aria-label="<%= pluralize(leader[:score], 'point') %>"><%= leader[:score] %></span>
           </div>
         </article>

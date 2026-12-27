@@ -91,7 +91,7 @@ class CommentTest < ActiveSupport::TestCase
   end
 
   test "game comments replace only their Threads card with the current-season count" do
-    game = Game.create!(cfbd_id: 13_010, season: Current.season, start: 1.hour.ago)
+    game = Game.create!(cfbd_id: 13_010, season: Current.season, start: 1.hour.ago, status: "in_progress")
     other = Game.create!(cfbd_id: 13_011, season: Current.season)
     old = Comment.create!(user: users(:one), game: game, body: "Old")
     old.update_column(:season, Current.season - 1)
