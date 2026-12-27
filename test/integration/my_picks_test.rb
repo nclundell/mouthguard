@@ -187,8 +187,8 @@ class MyPicksTest < ActionDispatch::IntegrationTest
     assert_nil pick.reload.team
   end
 
-  test "unknown kickoff allows known teams and an unpicked team" do
-    @game.update!(start: nil, home: nil)
+  test "an unpicked team allows selecting the known team" do
+    @game.update!(home: nil)
     get my_picks_path
     pick = @user.picks.find_by!(game: @game)
     assert_select "main article", text: /TBD/

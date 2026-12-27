@@ -54,7 +54,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
 
   test "Threads and game comments share a full-width hero-style header" do
     sign_in_as users(:one)
-    game = Game.create!(cfbd_id: 95_034)
+    game = Game.create!(cfbd_id: 95_034, start: 1.day.from_now)
 
     [ threads_path, game_path(game) ].each do |path|
       get path
@@ -79,7 +79,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
       assert_select "#comments_feed.threads-feed + form.threads-composer", count: 1
     end
 
-    game = Game.create!(cfbd_id: 95_020)
+    game = Game.create!(cfbd_id: 95_020, start: 1.day.from_now)
     get game_path(game)
     assert_select "body.game-show-layout > main > [data-picks-layout] > [data-game-content] > section[id^='game_hero_'] + section#comments.game-chat", count: 1
     assert_select "body.threads-layout", count: 0
@@ -114,7 +114,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
   end
 
   test "game show excludes older and unseasoned comments for the same game" do
-    game = Game.create!(cfbd_id: 95_015)
+    game = Game.create!(cfbd_id: 95_015, start: 1.day.from_now)
     old = Comment.create!(user: users(:one), game: game, body: "Older season")
     legacy = Comment.create!(user: users(:one), game: game, body: "Unseasoned")
     old.update_column(:season, Current.season - 1)
@@ -194,7 +194,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
   end
 
   test "posting game comments uses the nested game and signed-in user" do
-    game = Game.create!(cfbd_id: 95_005)
+    game = Game.create!(cfbd_id: 95_005, start: 1.day.from_now)
     other = Game.create!(cfbd_id: 95_006)
     sign_in_as users(:one)
 
@@ -492,7 +492,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
   end
 
   test "blank game posts redirect without rendering the flash alert in chat" do
-    game = Game.create!(cfbd_id: 95_008)
+    game = Game.create!(cfbd_id: 95_008, start: 1.day.from_now)
     sign_in_as users(:one)
 
     assert_no_difference "Comment.count" do
@@ -637,7 +637,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
   end
 
   test "game comments page chronologically only through that game's comments" do
-    game = Game.create!(cfbd_id: 95_011)
+    game = Game.create!(cfbd_id: 95_011, start: 1.day.from_now)
     other = Game.create!(cfbd_id: 95_012)
     comments = 26.times.map { |i| Comment.create!(user: users(:one), game: game, body: "Game #{i}") }
     Comment.create!(user: users(:one), game: other, body: "Other game comment")
@@ -663,7 +663,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
   end
 
   test "game cursor batches are chronological for mobile prepending without overlap" do
-    game = Game.create!(cfbd_id: 95_031)
+    game = Game.create!(cfbd_id: 95_031, start: 1.day.from_now)
     other = Game.create!(cfbd_id: 95_032)
     comments = 52.times.map { |i| Comment.create!(user: users(:one), game: game, body: "Game #{i}") }
     foreign = Comment.create!(user: users(:one), game: other, body: "Foreign")
@@ -713,7 +713,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
   end
 
   test "game chat keeps direct image links in the shared feed" do
-    game = Game.create!(cfbd_id: 95_033)
+    game = Game.create!(cfbd_id: 95_033, start: 1.day.from_now)
     comment = Comment.create!(user: users(:one), game: game,
       body: '<p><a href="https://example.com/photo.webp?width=200">Photo</a></p>')
     sign_in_as users(:one)
@@ -724,7 +724,7 @@ class CommentsTest < ActionDispatch::IntegrationTest
   end
 
   test "out-of-range game comment pages show the last page of that game" do
-    game = Game.create!(cfbd_id: 95_013)
+    game = Game.create!(cfbd_id: 95_013, start: 1.day.from_now)
     other = Game.create!(cfbd_id: 95_014)
     comments = 26.times.map { |i| Comment.create!(user: users(:one), game: game, body: "Game #{i}") }
     26.times { |i| Comment.create!(user: users(:two), game: other, body: "Other #{i}") }

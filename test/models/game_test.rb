@@ -5,7 +5,7 @@ class GameTest < ActiveSupport::TestCase
   include Turbo::Broadcastable::TestHelper
 
   test "broadcasts a replacement card after an updated game commits" do
-    game = Game.create!(cfbd_id: 100, season: Current.season, notes: "Before")
+    game = Game.create!(cfbd_id: 100, season: Current.season, notes: "Before", start: 1.day.from_now)
 
     streams = capture_turbo_stream_broadcasts("games") { game.update!(notes: "After", home_points: 14) }
 
@@ -128,7 +128,7 @@ class GameTest < ActiveSupport::TestCase
   test "result changes settle and reverse all existing picks" do
     away = Team.create!(cfbd_id: 260)
     home = Team.create!(cfbd_id: 261)
-    game = Game.create!(cfbd_id: 262, away: away, home: home)
+    game = Game.create!(cfbd_id: 262, away: away, home: home, start: 1.day.from_now)
     away_pick = Pick.create!(game: game, user: users(:one), team: away)
     home_pick = Pick.create!(game: game, user: users(:two), team: home)
 

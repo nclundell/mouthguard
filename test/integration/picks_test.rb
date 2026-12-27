@@ -192,7 +192,7 @@ class PicksTest < ActionDispatch::IntegrationTest
     pick.update_column(:correct, false)
     secret = Team.create!(cfbd_id: @home.cfbd_id + 1, school: "Secret Selection")
     @future.update!(away: secret)
-    @unknown.update!(away: secret)
+    @unknown.update_column(:away_id, secret.id)
     Pick.create!(game: @future, user: users(:one), team: secret)
     Pick.create!(game: @unknown, user: users(:one), team: secret)
 

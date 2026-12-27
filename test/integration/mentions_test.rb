@@ -162,7 +162,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
     sign_in_as users(:one)
     get threads_path
     assert_select "lexxy-editor.comment-composer[data-mention-url=?]", mention_users_path
-    game = Game.create!(cfbd_id: 99_902)
+    game = Game.create!(cfbd_id: 99_902, start: 1.day.from_now)
     get game_path(game)
     assert_select "lexxy-editor.comment-composer[data-mention-url=?]", mention_users_path
   end
@@ -582,7 +582,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
   end
 
   test "@here notifies only earlier commenters in the same game and stays literal" do
-    game = Game.create!(cfbd_id: 87_004)
+    game = Game.create!(cfbd_id: 87_004, start: 1.day.from_now)
     other_game = Game.create!(cfbd_id: 87_005)
     Comment.create!(user: users(:two), game: other_game, body: "Other game")
     Comment.create!(user: users(:two), game: game, body: "Earlier game")
@@ -791,7 +791,7 @@ class MentionsTest < ActionDispatch::IntegrationTest
 
   test "game comments retain selection by ID without adding links" do
     duplicate = User.create!(email_address: "two@other.test", password: "password", first_name: "Second", last_name: "Two", display_name: "Second Two")
-    game = Game.create!(cfbd_id: 99_903)
+    game = Game.create!(cfbd_id: 99_903, start: 1.day.from_now)
     sign_in_as users(:one)
     post game_comments_path(game), params: { comment: { body: "<p>Hello <span data-comment-mention-id='#{duplicate.id}'>@#{duplicate.mention_handle}</span></p>", mention_user_ids: [ duplicate.id ] } }
     assert_equal [ duplicate ], Comment.last.mentioned_users.to_a
