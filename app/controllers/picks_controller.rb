@@ -1,6 +1,9 @@
 class PicksController < ApplicationController
   def index
     @games = Game.current.includes(:away, :home).order(:start, :id).to_a
+    @featured_game = @games.find { |game| !game.completed? && game.status == "in_progress" } ||
+                     @games.reverse.find { |game| game.start && (game.completed? || game.status == "completed") } ||
+                     @games.reverse.find { |game| game.completed? || game.status == "completed" }
     @bowl_titles = @games.map { |game| game.notes.presence || "Game" }.uniq
     @locked_game_ids = @games.select(&:locked?).map(&:id)
     picks = Pick.where(game_id: @locked_game_ids).includes(:user, :team).order(:id).to_a

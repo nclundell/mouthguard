@@ -28,7 +28,7 @@ module GamesHelper
     game.notes.presence || "Game"
   end
 
-  def game_card_data(game)
+  def game_card_data(game, featured: false)
     {
       games_filter_target: "gameCard",
       scoreboard_status: game_card_status(game),
@@ -39,7 +39,8 @@ module GamesHelper
       home_team_school: game.home&.school.presence || "Team",
       away_team_school: game.away&.school.presence || "Team",
       home_team_conference: game.home&.conference.presence || "",
-      away_team_conference: game.away&.conference.presence || ""
+      away_team_conference: game.away&.conference.presence || "",
+      **(featured ? { featured: true } : {})
     }
   end
 
@@ -81,7 +82,7 @@ module GamesHelper
   end
 
   def game_card_kickoff_label(game)
-    game.start.strftime("%b %-d, %Y at %-I:%M %p")
+    game.start ? game.start.strftime("%b %-d, %Y at %-I:%M %p") : "Kickoff TBD"
   end
 
   def game_tv_label(game)

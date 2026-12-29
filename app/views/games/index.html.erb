@@ -55,8 +55,8 @@
       <%= icon "x", class: "size-4" %>
     </button>
   </div>
-  <div data-games-filter-target="cards" class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    <%= render partial: "game_card", collection: @games, as: :game %>
+  <div data-games-filter-target="cards" data-controller="mobile-featured-scroll" class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <%= render partial: "game_card", collection: @games, as: :game, locals: { featured_game: @featured_game } %>
   </div>
 </div>
 <% end %>

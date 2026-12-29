@@ -2,6 +2,9 @@ class GamesController < ApplicationController
   include CommentsPagination
   def index
     @games = Game.current.includes(:home, :away).by_start.to_a
+    @featured_game = @games.find { |game| !game.completed? && game.status == "in_progress" } ||
+                     @games.reverse.find { |game| game.start && (game.completed? || game.status == "completed") } ||
+                     @games.reverse.find { |game| game.completed? || game.status == "completed" }
     @bowl_titles = @games.map { |game| game.notes.presence || "Game" }.uniq
     @teams = @games.flat_map { |game| [ game.home, game.away ] }.compact.uniq(&:id)
       .sort_by { |team| [ team.school.to_s.downcase, team.id ] }

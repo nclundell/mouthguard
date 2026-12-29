@@ -100,6 +100,33 @@ class PicksTest < ActionDispatch::IntegrationTest
     assert_no_match(/one@example.com|two@example.com/, response.body)
   end
 
+  test "mobile picks feature the earliest live game, then the latest final with kickoff" do
+    earlier_live = create_game(notes: "Earlier live", start: 3.hours.ago)
+    earlier_live.update!(status: "in_progress")
+    later_live = create_game(notes: "Later live", start: 2.hours.ago)
+    later_live.update!(status: "in_progress")
+    @locked.update!(completed: true)
+
+    get picks_path
+    assert_select "div[data-controller='mobile-featured-scroll'] > section[data-featured='true']",
+      count: 1, attributes: { id: "mobile_game_#{earlier_live.id}" }
+    assert_select "tr[data-featured]", count: 0
+
+    earlier_live.update!(completed: true)
+    later_live.update!(status: "completed")
+    get picks_path
+    assert_select "div[data-controller='mobile-featured-scroll'] > section[data-featured='true']",
+      count: 1, attributes: { id: "mobile_game_#{later_live.id}" }
+  end
+
+  test "mobile picks have no featured game when all games are upcoming" do
+    @locked.update!(start: 2.days.from_now)
+
+    get picks_path
+
+    assert_select "div[data-controller='mobile-featured-scroll'] > section[data-featured]", count: 0
+  end
+
   test "searchable dropdowns start closed and unchecked while showing every bowl and user" do
     users(:two).update!(display_name: "Second Fan")
     Pick.create!(game: @locked, user: users(:one), team: @away)

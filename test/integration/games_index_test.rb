@@ -1,6 +1,43 @@
 require "test_helper"
 
 class GamesIndexTest < ActionDispatch::IntegrationTest
+  test "games grid features the earliest live game then the latest final with kickoff" do
+    first = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
+                         start: 3.hours.ago, status: "in_progress")
+    second = Game.create!(cfbd_id: first.cfbd_id + 1, season: Current.season,
+                          start: 2.hours.ago, status: "in_progress")
+    final = Game.create!(cfbd_id: second.cfbd_id + 1, season: Current.season,
+                         start: 1.hour.ago, completed: true)
+    sign_in_as users(:one)
+
+    get games_path
+    assert_select "[data-games-filter-target='cards'][data-controller='mobile-featured-scroll'] > a[data-featured='true']",
+      count: 1, attributes: { id: "game_#{first.id}" }
+
+    first.update!(completed: true)
+    second.update!(status: "completed")
+    get games_path
+    assert_select "[data-games-filter-target='cards'] > a[data-featured='true']",
+      count: 1, attributes: { id: "game_#{final.id}" }
+  end
+
+  test "games grid falls back to a final without kickoff and does not feature upcoming games" do
+    unknown = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
+                           start: nil, status: "completed")
+    upcoming = Game.create!(cfbd_id: unknown.cfbd_id + 1, season: Current.season, start: 1.day.from_now)
+    sign_in_as users(:one)
+
+    get games_path
+    assert_select "[data-games-filter-target='cards'] > a[data-featured='true']",
+      count: 1, attributes: { id: "game_#{unknown.id}" }
+    assert_select "#game_#{unknown.id} time", text: "Kickoff TBD", count: 1
+
+    unknown.update!(status: "scheduled")
+    get games_path
+    assert_select "[data-games-filter-target='cards'] > a[data-featured]", count: 0
+    assert_select "#game_#{upcoming.id}", count: 1
+  end
+
   test "game cards only label explicit in-progress games live" do
     missing_status = Game.create!(cfbd_id: Game.maximum(:cfbd_id).to_i + 1, season: Current.season,
                                   start: 2.hours.ago, status: nil)
