@@ -120,22 +120,44 @@ const document = {
   createTextNode: (text) => ({ textContent: text, nodeType: 3 }),
   createElement: () => ({ style: {} })
 }
+function editorElement() {
+  const handlers = new Map()
+  const feedback = {
+    textContent: "",
+    classList: {
+      hidden: true,
+      toggle(name, hidden) {
+        assert.equal(name, "hidden")
+        this.hidden = hidden
+      }
+    }
+  }
+  return {
+    handlers, feedback, isConnected: true,
+    matches: () => true,
+    closest: () => ({ querySelector: () => feedback }),
+    addEventListener(type, handler) { handlers.set(type, handler) },
+    removeEventListener(type, handler) {
+      if (handlers.get(type) === handler) handlers.delete(type)
+    }
+  }
+}
 const source = readFileSync(join(__dirname, "../lib/lexxy/comment_image_preview.js"), "utf8")
   .replace('import { Extension, Lexical } from "lexxy"', "")
   .replaceAll("export ", "")
   .replace("default class CommentImagePreviewExtension", "class CommentImagePreviewExtension")
 const { imageMatches, previewText, previewLink, CommentImageNode, CommentImagePreviewExtension } =
   vm.runInNewContext(`${source}\n({ imageMatches, previewText, previewLink, CommentImageNode, CommentImagePreviewExtension })`,
-    { Extension, Lexical, document, URL, setTimeout })
+    { Extension, Lexical, document, URL, setTimeout, queueMicrotask })
 
-function registerExtension({ beforeUpdate, deferUpdate } = {}) {
+function registerExtension({ beforeUpdate, deferUpdate, element = editorElement() } = {}) {
   const transforms = new Map()
   const commands = new Map()
   let rootListener
   let listener
   let updates = 0
   let inUpdate = false
-  const extension = new CommentImagePreviewExtension({ matches: () => true })
+  const extension = new CommentImagePreviewExtension(element)
   const unregister = extension.lexicalExtension.register({
     registerNodeTransform(type, transform) { transforms.set(type, transform); return () => {} },
     registerUpdateListener(callback) { listener = callback; return () => {} },
@@ -155,7 +177,7 @@ function registerExtension({ beforeUpdate, deferUpdate } = {}) {
     removeEventListener(type) { handlers.delete(type) }
   }
   rootListener(root, null)
-  return { transforms, listener, commands, rootListener, root, handlers, unregister,
+  return { transforms, listener, commands, rootListener, root, handlers, unregister, element,
     get updates() { return updates }, get inUpdate() { return inUpdate } }
 }
 
@@ -979,6 +1001,42 @@ test("root deletion listeners follow root replacement and detachment", () => {
   assert.equal(extension.updates, 0)
 })
 
+test("rejected file types are announced without changing Lexxy's acceptance decision", async () => {
+  const { element, unregister } = registerExtension()
+  const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
+  element.handlers.get("lexxy:file-accept")(event)
+  event.preventDefault()
+  await Promise.resolve()
+  assert.equal(element.feedback.textContent, "This file type isn't supported for comment attachments.")
+  assert.equal(element.feedback.classList.hidden, false)
+
+  element.handlers.get("lexxy:file-accept")({ defaultPrevented: false })
+  await Promise.resolve()
+  assert.equal(element.feedback.textContent, "")
+  assert.equal(element.feedback.classList.hidden, true)
+  unregister()
+  assert.equal(element.handlers.size, 0)
+})
+
+test("upload errors are announced and a successful upload clears the error", () => {
+  const { element, unregister } = registerExtension()
+  element.handlers.get("lexxy:upload-end")({ detail: { error: new Error("network failure") } })
+  assert.equal(element.feedback.textContent, "Image upload failed. Please try again.")
+  assert.equal(element.feedback.classList.hidden, false)
+  element.handlers.get("lexxy:upload-end")({ detail: { error: null } })
+  assert.equal(element.feedback.textContent, "")
+  assert.equal(element.feedback.classList.hidden, true)
+  unregister()
+})
+
+test("a pending file decision does not update feedback after editor disposal", async () => {
+  const { element, unregister } = registerExtension()
+  element.handlers.get("lexxy:file-accept")({ defaultPrevented: true })
+  unregister()
+  await Promise.resolve()
+  assert.equal(element.feedback.textContent, "")
+})
+
 test("finds direct HTTPS GIF PNG JPG JPEG WebP URLs with query or fragment", () => {
   const urls = "https://example.test/a.GIF?size=large#frame https://example.test/b.png https://example.test/c.jpg https://example.test/d.jpeg https://example.test/e.webp"
   assert.deepEqual(Array.from(imageMatches(urls), ({ url }) => url), urls.split(" "))
@@ -1266,7 +1324,9 @@ test("leaves inline code and code-block text untouched", () => {
 })
 
 test("registers only in comment Lexxy editors", () => {
-  const extension = new CommentImagePreviewExtension({ matches: (selector) => selector === "lexxy-editor.comment-composer[name='comment[body]']" })
+  const element = editorElement()
+  element.matches = (selector) => selector === "lexxy-editor.comment-composer[name='comment[body]']"
+  const extension = new CommentImagePreviewExtension(element)
   assert.equal(extension.enabled, true)
   const others = new CommentImagePreviewExtension({ matches: () => false })
   assert.equal(others.enabled, false)
@@ -1293,4 +1353,5 @@ test("registers only in comment Lexxy editors", () => {
   assert.equal(commands, 2)
   unregister()
   assert.equal(unregistered, 5)
+  assert.equal(element.handlers.size, 0)
 })
